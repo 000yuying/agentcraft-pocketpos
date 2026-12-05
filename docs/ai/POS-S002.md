@@ -26,3 +26,5 @@ Tauri 桌面與後端整合、安裝檔及容器建置待驗證；原始後端 R
 版本、官方來源與初始化限制見 ../adr/framework-initialization.md。
 
 Tauri Vue／TypeScript 官方桌面骨架已建立，鎖定 Tauri CLI／API 2.13.0 與 Vue 3.5.47，npm run build 型別檢查與前端建置通過；原生桌面封裝、安裝檔與後端整合尚未驗證。
+
+遠端框架 CI 首次失敗於安裝步驟：dtolnay/rust-toolchain@1.100.1 沒有對應 Action ref。改使用 stable Action 並透過 toolchain 參數固定 1.100.1；不變更已驗證的框架或 Rust 版本。重跑結果另核對實際 SHA，不將設定修正本身視為成功。

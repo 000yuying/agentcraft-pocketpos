@@ -10,7 +10,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - run: cargo run --locked -- key:generate
       - run: mkdir -p storage/app
       - run: cargo run --locked -- migrate
