@@ -18,3 +18,11 @@ Rust／Cargo 未安裝，Tauri 尚未驗證；Python SQLite 試作 2 項測試�
 
 ## 選型決策
 尚未核准框架。不得把 Laravel Go／Rust 名稱當成已確認的框架；需要可追溯的官方來源、授權、版本、相容性與實作比較後再決定。Rust／Kotlin 工具鏈不足時不宣稱其生態系驗收通過。
+
+## 主要框架指定後接續
+依使用者最新指示採 Laravel 官方 Laravel Rust，Beta 允許；套件為 laravel-rust，改啟用 database-sqlite，不替換為其他 Rust Web 框架。
+官方 CLI 0.5.1 產生 backend 骨架；cargo test 的 2 項 feature 測試通過，SQLite 3 項 Migration 與 /up HTTP 200 通過；/api/version 回傳 0.2.0。
+Tauri 桌面與後端整合、安裝檔及容器建置待驗證；原始後端 React／TypeScript 頁面尚非產品前端決策。
+版本、官方來源與初始化限制見 ../adr/framework-initialization.md。
+
+Tauri Vue／TypeScript 官方桌面骨架已建立，鎖定 Tauri CLI／API 2.13.0 與 Vue 3.5.47，npm run build 型別檢查與前端建置通過；原生桌面封裝、安裝檔與後端整合尚未驗證。
