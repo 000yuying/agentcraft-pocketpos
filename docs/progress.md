@@ -28,3 +28,7 @@ Tauri Vue／TypeScript 官方桌面骨架已建立，鎖定 Tauri CLI／API 2.13
 
 ## STD-S005 工程能力分配
 離線交易與復原：L1 規格；尚無完整離線交易及同步證據。能力評估、工程來源與擁有者練習統一於 Portal portfolio.json，由 Office 唯讀呈現；本 Repo 只同步 0.2.1 待審規範，不實作新產品功能。獨立 Debug、模擬面試及人工驗收尚未開始。
+
+## POS-S003 本機結帳（2026-12-06）
+
+獨立本機流程已實作：示範商品、數量、現金實收、找零、IndexedDB 保存及重新整理復原。四項核心測試、Vue 型別／正式建置與桌面手機真實瀏覽器各一條流程通過。正式 Tauri／Laravel Rust／同步、離線冷啟動及人工驗收仍未完成；原 ERP-S003 整合前置保留。見 docs/ai/POS-S003.md 與 desktop/README.md，不列為完整 MVP。
