@@ -7,7 +7,8 @@ import {
   type Product,
   type Receipt,
 } from "./checkout";
-import { readReceipts, saveReceipt } from "./receipts";
+import { readBackup, writeBackup } from "./backups";
+import { readReceipts, saveReceipt, restoreReceipts } from "./receipts";
 const cart = ref<CartLine[]>([]),
   paid = ref(""),
   receipts = ref<Receipt[]>([]),
@@ -63,6 +64,31 @@ async function checkout() {
   } finally {
     busy.value = false;
   }
+}
+async function backup() {
+  error.value = "";
+  try {
+    const rows = await readReceipts();
+    const url = URL.createObjectURL(new Blob([writeBackup(rows)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url; link.download = "pocketpos-receipts.json"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notice.value = `已匯出 ${rows.length} 筆本機交易；匯出不代表已同步至後端。`;
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "備份失敗。"; }
+}
+async function restore(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || busy.value) return;
+  busy.value = true; error.value = ""; notice.value = "";
+  try {
+    if (file.size > 5 * 1024 * 1024) throw new Error("備份超過 5 MiB。");
+    const rows = readBackup(await file.text());
+    const added = await restoreReceipts(rows);
+    await load();
+    notice.value = `還原完成，新增 ${added} 筆、略過 ${rows.length - added} 筆相同交易。`;
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "還原失敗。"; }
+  finally { busy.value = false; input.value = ""; }
 }
 onMounted(load);
 </script>
@@ -156,8 +182,11 @@ onMounted(load);
         <span>{{ receipts.length }} 筆</span>
       </div>
       <p>
-        重新整理後可查閱已儲存交易。清除瀏覽器資料會移除紀錄；尚未提供備份、跨裝置同步或正式日結。
+        重新整理後可查閱已儲存交易。下載備份可在另一個瀏覽器還原；相同交易不重複匯入，衝突則整批取消。匯出及還原均不代表正式後端已收件。
       </p>
+      <button :disabled="busy || !ready || !receipts.length" @click="backup">下載交易備份</button>
+      <label for="restore">還原交易備份（最多 5 MiB）</label>
+      <input id="restore" type="file" accept="application/json,.json" :disabled="busy || !ready" @change="restore" />
       <p v-if="ready && !receipts.length">尚無交易。</p>
       <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
         <div>

@@ -65,6 +65,31 @@ try {
       };
     });
     assert.deepEqual(duplicate, { rejected: true, before: 2, after: 2 });
+    const downloadWait = page.waitForEvent("download");
+    await page.getByRole("button", { name: "下載交易備份" }).click();
+    const download = await downloadWait;
+    const path = await download.path();
+    await page.getByLabel("還原交易備份").setInputFiles(path);
+    await page.getByText("還原完成，新增 0 筆、略過 2 筆相同交易。").waitFor();
+    const backupCheck = await page.evaluate(async () => {
+      const { readReceipts, restoreReceipts } = await import("/src/receipts.ts");
+      const rows = await readReceipts();
+      let rejected = false;
+      try { await restoreReceipts([{...rows[0], id:"new-backup-row"}, {...rows[0], paid:rows[0].paid+1, change:rows[0].change+1}]); }
+      catch { rejected = true; }
+      return { rejected, count:(await readReceipts()).length };
+    });
+    assert.deepEqual(backupCheck, { rejected:true, count:2 });
+    const recovery = await browser.newContext({ viewport });
+    const recoveryPage = await recovery.newPage();
+    await recoveryPage.goto("http://127.0.0.1:1423/");
+    await recoveryPage.getByLabel("還原交易備份").setInputFiles(path);
+    await recoveryPage.getByText("還原完成，新增 2 筆、略過 0 筆相同交易。").waitFor();
+    assert.equal(await recoveryPage.locator(".receipt").count(), 2);
+    await recoveryPage.reload();
+    await recoveryPage.locator(".receipt").first().waitFor();
+    assert.equal(await recoveryPage.locator(".receipt").count(), 2);
+    await recovery.close();
     await page.screenshot({
       path: new URL(`${name}.png`, out).pathname,
       fullPage: true,
@@ -79,6 +104,7 @@ try {
         "offline-checkout",
         "duplicate-id-rejected-without-overwrite",
         "no-horizontal-overflow",
+        "backup-download-idempotent-restore-conflict-rollback-fresh-browser-recovery",
       ],
       pageErrors: errors,
     });

@@ -1,3 +1,4 @@
+import { receiptsToAdd } from "./backups";
 import { validateReceipt, type Receipt } from "./checkout";
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -41,4 +42,28 @@ export async function saveReceipt(receipt: Receipt): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+export async function restoreReceipts(receipts: Receipt[]): Promise<number> {
+  const incoming = receipts.map(validateReceipt);
+  const db = await openDatabase();
+  try {
+    return await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction("receipts", "readwrite");
+      const store = tx.objectStore("receipts");
+      let added = 0;
+      let failure: unknown;
+      const request = store.getAll();
+      request.onsuccess = () => {
+        try {
+          const rows = receiptsToAdd(request.result, incoming);
+          for (const row of rows) store.add(row);
+          added = rows.length;
+        } catch (cause) { failure = cause; tx.abort(); }
+      };
+      tx.oncomplete = () => resolve(added);
+      tx.onabort = () => reject(failure ?? new Error("還原失敗，既有紀錄未變更。"));
+      tx.onerror = () => reject(new Error("還原失敗，既有紀錄未變更。"));
+    });
+  } finally { db.close(); }
 }
