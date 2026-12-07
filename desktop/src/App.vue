@@ -1,5 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { sessionRequest, type Cashier } from "./session";
+const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
+const account = ref(""), password = ref(""), loginError = ref("");
+async function login() {
+  if (loginBusy.value) return;
+  loginBusy.value = true; loginError.value = "";
+  try {
+    await sessionRequest("/pos-session");
+    user.value = (await sessionRequest("/pos-session", "POST", { email: account.value.trim().toLowerCase(), password: password.value })).user;
+    history.replaceState(null, "", "/"); await load();
+  } catch (cause) { loginError.value = cause instanceof Error ? cause.message : "登入失敗。"; }
+  finally { password.value = ""; loginBusy.value = false; }
+}
+async function logout() {
+  loginError.value = ""; error.value = ""; notice.value = "";
+  user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
+  history.replaceState(null, "", "/login");
+  try { await sessionRequest("/pos-session", "DELETE"); }
+  catch { loginError.value = "已本機鎖定；後端登出未完成，請恢復連線後按「撤銷後端登入」。"; }
+}
+async function authorizeManager() {
+  if (user.value?.role !== "manager") throw new Error("權限不足，僅店長可操作。");
+  await sessionRequest("/pos-manager");
+}
 import {
   products,
   makeReceipt,
@@ -42,7 +66,7 @@ async function load() {
   }
 }
 async function checkout() {
-  if (busy.value || !ready.value) return;
+  if (!user.value || busy.value || !ready.value) return;
   busy.value = true;
   error.value = "";
   notice.value = "";
@@ -68,6 +92,7 @@ async function checkout() {
 async function backup() {
   error.value = "";
   try {
+    await authorizeManager();
     const rows = await readReceipts();
     const url = URL.createObjectURL(new Blob([writeBackup(rows)], { type: "application/json" }));
     const link = document.createElement("a");
@@ -82,6 +107,7 @@ async function restore(event: Event) {
   if (!file || busy.value) return;
   busy.value = true; error.value = ""; notice.value = "";
   try {
+    await authorizeManager();
     if (file.size > 5 * 1024 * 1024) throw new Error("備份超過 5 MiB。");
     const rows = readBackup(await file.text());
     const added = await restoreReceipts(rows);
@@ -90,14 +116,31 @@ async function restore(event: Event) {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : "還原失敗。"; }
   finally { busy.value = false; input.value = ""; }
 }
-onMounted(load);
+onMounted(async () => {
+  try { user.value = (await sessionRequest("/pos-session")).user; if (user.value) await load(); }
+  catch { loginError.value = "請先啟動本機後端以驗證登入。"; }
+  finally { checking.value = false; if (!user.value) history.replaceState(null, "", "/login"); }
+});
 </script>
 <template>
   <header>
     <a href="#main" class="brand">PocketPOS <span>本機收銀</span></a
     ><span class="badge">離線交易驗證版</span>
   </header>
-  <main id="main">
+  <main v-if="checking"><p>正在驗證登入…</p></main>
+  <main v-else-if="!user" class="panel">
+    <h1>收銀員登入</h1>
+    <p>開班需連上本機後端登入。請使用自行建立的帳號。</p>
+    <p v-if="loginError" role="alert">{{ loginError }}</p>
+    <form @submit.prevent="login">
+      <label for="account">帳號</label><input id="account" v-model="account" required autocomplete="username" />
+      <label for="password">密碼</label><input id="password" v-model="password" type="password" required autocomplete="current-password" />
+      <button :disabled="loginBusy">登入</button>
+    </form>
+    <button @click="logout">撤銷後端登入</button>
+  </main>
+  <main v-else id="main">
+    <p>{{ user.name }} · {{ user.role === "manager" ? "店長" : "收銀員" }} <button :disabled="busy" @click="logout">登出並鎖定</button></p>
     <section class="intro">
       <p class="eyebrow">POS-S003 / LOCAL CHECKOUT</p>
       <h1>從選商品到完成結帳。</h1>
@@ -184,9 +227,9 @@ onMounted(load);
       <p>
         重新整理後可查閱已儲存交易。下載備份可在另一個瀏覽器還原；相同交易不重複匯入，衝突則整批取消。匯出及還原均不代表正式後端已收件。
       </p>
-      <button :disabled="busy || !ready || !receipts.length" @click="backup">下載交易備份</button>
-      <label for="restore">還原交易備份（最多 5 MiB）</label>
-      <input id="restore" type="file" accept="application/json,.json" :disabled="busy || !ready" @change="restore" />
+      <button v-if="user.role === 'manager'" :disabled="busy || !ready || !receipts.length" @click="backup">下載交易備份</button>
+      <label v-if="user.role === 'manager'" for="restore">還原交易備份（最多 5 MiB）</label>
+      <input v-if="user.role === 'manager'" id="restore" type="file" accept="application/json,.json" :disabled="busy || !ready" @change="restore" />
       <p v-if="ready && !receipts.length">尚無交易。</p>
       <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
         <div>

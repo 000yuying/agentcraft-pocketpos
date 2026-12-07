@@ -1,0 +1,449 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PocketPOS 本機 JSON API",
+    "version": "0.1.0",
+    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "由同源代理或本機後端提供"
+    }
+  ],
+  "security": [],
+  "x-route-contract-filter": {
+    "source": "Application::routes().iter()，與 route:list 相同的實際路由集合。",
+    "excluded": [
+      "GET /：Inertia 網頁",
+      "GET /login、GET /pos-protected：導向",
+      "GET /up：框架 HTML 健康頁",
+      "POST /broadcasting/auth：框架廣播授權協定（非本專案業務 JSON API）",
+      "GET／POST /_workflow/resume：框架工作流程協定",
+      "ANY /{fallback}、ANY /api/{fallback}：框架 fallback 路由描述"
+    ],
+    "policy": "只逐一排除上述已核對項目；其餘路由全部列入雙向比較，包含不在 /api 前綴的 JSON API。GET 自動產生的 HEAD 忽略；獨立 HEAD 與明確註冊 OPTIONS 均比較，本版本沒有額外註冊 OPTIONS。paths 僅取 HTTP 方法鍵。路徑參數統一為 {parameter}，方法轉大寫。"
+  },
+  "paths": {
+    "/pos-session": {
+      "get": {
+        "operationId": "showSession",
+        "summary": "取得目前登入狀態及 CSRF Cookie",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "目前使用者；未登入為 null，並建立／更新 CSRF Cookie。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "web 群組回應設定 Session 與 XSRF-TOKEN Cookie；登入、登出後須使用最新 Cookie。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "storeSession",
+        "summary": "本機帳號登入",
+        "security": [],
+        "description": "不要求既有登入，但必須通過 CSRF。每 IP、pos-login bucket 每分鐘最多五次請求，包含驗證失敗；超過回應 429。帳號沿用 email 欄位，可為使用者名稱；框架輸入處理去除前後空白並轉小寫。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登入成功；輪替 Session ID 與 CSRF Token，不提供 remember me。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatedSession"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "web 群組回應設定 Session 與 XSRF-TOKEN Cookie；登入、登出後須使用最新 Cookie。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗，或帳號／密碼錯誤；未知帳號與錯誤密碼使用相同通用錯誤。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超過每 IP 每分鐘五次登入請求。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "可重試前的等待秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "destroySession",
+        "summary": "登出並撤銷 Session",
+        "description": "不要求既有登入；仍須通過 CSRF，未登入亦可呼叫。無請求本文。",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "撤銷登入並使舊 Session 失效；user 為 null，輪替 CSRF Token。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "user"
+                  ],
+                  "properties": {
+                    "user": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "web 群組回應設定 Session 與 XSRF-TOKEN Cookie；登入、登出後須使用最新 Cookie。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-manager": {
+      "get": {
+        "operationId": "authorizeManager",
+        "summary": "確認目前使用者具有店長權限",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登入且角色為 manager。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效（Accept: application/json）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但角色不是 manager。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/version": {
+      "get": {
+        "operationId": "showVersion",
+        "summary": "取得 Laravel Rust 框架版本",
+        "description": "無狀態 api 群組；不要求登入、Session Cookie 或 CSRF。無請求本文。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "目前框架版本。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "laravel"
+                  ],
+                  "properties": {
+                    "laravel": {
+                      "type": "string",
+                      "examples": [
+                        "0.2.0"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pocketpos_session",
+        "description": "框架加密的 Session Cookie；名稱依 APP_NAME／SESSION_COOKIE 設定，範例環境為 pocketpos_session。HttpOnly，請由瀏覽器管理並以同源 credentials 傳送。不是 Bearer Token。"
+      }
+    },
+    "parameters": {
+      "AcceptJson": {
+        "name": "Accept",
+        "in": "header",
+        "required": true,
+        "description": "要求 JSON 錯誤回應，避免網頁導向。",
+        "schema": {
+          "type": "string",
+          "const": "application/json"
+        }
+      },
+      "XsrfToken": {
+        "name": "X-XSRF-TOKEN",
+        "in": "header",
+        "required": false,
+        "description": "desktop 固定傳送最新 XSRF-TOKEN Cookie 的 URL 解碼值（仍為加密值）。只有 Sec-Fetch-Site: same-origin 或另提供有效 _token／X-CSRF-TOKEN 時可省略；否則必填。須同時帶入對應的 Session Cookie，未登入亦同。",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Login": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "帳號或 email，去除前後空白及轉小寫；非強制 email 格式。"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true,
+            "description": "既有帳號密碼；登入本身不套用 CLI 建立帳號的 12 字元／72 bytes 規則。"
+          },
+          "_token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "選用的原始 CSRF Token；可取代標頭。"
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "email_verified_at",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "帳號，可為使用者名稱或 email。"
+          },
+          "role": {
+            "type": "string",
+            "description": "CLI 僅允許 manager／cashier；只有 manager 可通過店長授權。"
+          },
+          "email_verified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "序列化 User 模型，不包含 password 與 remember_token。"
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AuthenticatedSession": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": [
+          "message",
+          "errors"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
