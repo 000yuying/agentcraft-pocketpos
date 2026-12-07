@@ -1,24 +1,23 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-// @ts-expect-error type error without @types/node package
+// @ts-expect-error 現有環境未包含 @types/node 型別套件
 import process from "node:process";
+const backendOrigin = process.env.POS_BACKEND_ORIGIN || "http://127.0.0.1:8014";
 const host = process.env.TAURI_DEV_HOST;
 
-// https://vite.dev/config/
+// 桌面前端開發設定。
 export default defineConfig(() => ({
   plugins: [vue()],
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
+  // 保留後端錯誤輸出。
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
+  // 預設埠可由 CLI 覆寫；埠被占用時直接失敗。
   server: {
     port: 1423,
     proxy: {
-      "/pos-session": "http://127.0.0.1:8014",
-      "/pos-manager": "http://127.0.0.1:8014",
-      "/pos-protected": "http://127.0.0.1:8014",
+      "/pos-session": backendOrigin,
+      "/pos-manager": backendOrigin,
+      "/pos-protected": backendOrigin,
     },
     strictPort: true,
     host: host || false,
@@ -30,7 +29,7 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
+      // 忽略原生專案檔案變動。
       ignored: ["**/src-tauri/**"],
     },
   },

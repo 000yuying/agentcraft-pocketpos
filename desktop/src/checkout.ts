@@ -9,11 +9,7 @@ export type Receipt = {
   change: number;
   syncStatus: "local-only";
 };
-export const products: Product[] = [
-  { id: "coffee", name: "示範美式咖啡", price: 65 },
-  { id: "tea", name: "示範紅茶", price: 35 },
-  { id: "sandwich", name: "示範三明治", price: 80 },
-];
+export { products } from "./catalog.ts";
 export function totalOf(lines: CartLine[]): number {
   if (!lines.length) throw new Error("請先加入商品。");
   const ids = new Set<string>();

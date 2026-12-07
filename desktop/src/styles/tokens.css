@@ -1,0 +1,17 @@
+:root {
+  color-scheme: light;
+  --ac-bg:#FFFFFF; --ac-surface:#F6F7F9; --ac-border:#D9DDE3; --ac-border-strong:#7D858F; --ac-text:#1F2329; --ac-text-muted:#59626E;
+  --ac-success:#1B7A4B; --ac-warning:#8A5A00; --ac-danger:#C42B2B; --ac-info:#1F6AB0; --ac-focus:#1F6AB0;
+  --ac-primary:#C2410C; --ac-on-primary:#FFFFFF; --ac-tint:color-mix(in srgb,var(--ac-primary) 10%,var(--ac-bg));
+  --ac-font:"Taipei Sans TC","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --ac-text-xs:12px; --ac-text-sm:14px; --ac-text-md:16px; --ac-text-lg:20px; --ac-text-xl:24px; --ac-text-2xl:32px;
+  --ac-s1:4px; --ac-s2:8px; --ac-s3:12px; --ac-s4:16px; --ac-s6:24px; --ac-s8:32px; --ac-s12:48px; --ac-s16:64px;
+  --ac-r1:4px; --ac-r2:8px; --ac-r3:12px; --ac-line:1px; --ac-focus-width:2px;
+  --ac-shadow-1:0 1px 3px #00000012; --ac-shadow-2:0 8px 24px #00000020;
+  --ac-rail-tablet:80px; --ac-bill-tablet:280px; --ac-nav-height:80px; --ac-summary-height:72px; --ac-overlay:#00000080;
+  --ac-rail:96px; --ac-bill:352px; --ac-card:144px; --ac-art:120px; --ac-login:448px;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark; --ac-bg:#121418; --ac-surface:#1C1F24; --ac-border:#343A42; --ac-border-strong:#6B737D; --ac-text:#E8EAED; --ac-text-muted:#A3ABB5;
+  --ac-success:#4CC38A; --ac-warning:#E8AC4A; --ac-danger:#FF7B72; --ac-info:#6CB6FF; --ac-focus:#6CB6FF; --ac-primary:#FB923C; --ac-on-primary:#121418;
+}
