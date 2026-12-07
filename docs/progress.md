@@ -3,3 +3,17 @@
 任務：POS-S001；日期：2026-12-05。
 
 本階段建立獨立 Git 與私人遠端，分支使用 main、develop、feat/*、fix/*、hotfix/*。框架、產品功能、部署尚未驗收。
+
+## Repository 初始化驗收
+POS-S001：本機與私人遠端、main／develop 已建立並核對一致。分支保護受帳號方案限制；產品功能、框架與部署不列為完成。詳細 SHA 與待辦見 docs/ai/POS-S001.md。
+
+## 第二階段：POS-S002
+Rust／Cargo 未安裝，Tauri 尚未驗證；Python SQLite 試作 2 項測試通過，僅證明離線資料規則。
+需求與暫定架構、重跑方式見 [任務紀錄](ai/POS-S002.md)。尚未完成正式產品或框架核准。
+
+## POS-S002 主要框架指定後的實作
+Laravel Rust v0.2.0、Rust 1.100.1、SQLite。官方 CLI 0.5.1 產生 backend 骨架；cargo test 的 2 項 feature 測試通過，SQLite 3 項 Migration 與 /up HTTP 200 通過；/api/version 回傳 0.2.0。
+Tauri 桌面與後端整合、安裝檔及容器建置待驗證；原始後端 React／TypeScript 頁面尚非產品前端決策。
+詳細決策與限制見 [框架初始化 ADR](adr/framework-initialization.md)。先前待選型內容保留作歷史，本次指定已生效。
+
+Tauri Vue／TypeScript 官方桌面骨架已建立，鎖定 Tauri CLI／API 2.13.0 與 Vue 3.5.47，npm run build 型別檢查與前端建置通過；原生桌面封裝、安裝檔與後端整合尚未驗證。
