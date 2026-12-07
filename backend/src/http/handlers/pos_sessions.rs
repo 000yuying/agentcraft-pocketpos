@@ -1,0 +1,44 @@
+use crate::models::User;
+use laravel::auth::{Auth, Authenticated};
+use laravel::hash::Password;
+use laravel::prelude::*;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Login {
+    #[transform(lowercase)]
+    #[validate(required, max_length(255))]
+    email: String,
+    #[validate(required)]
+    password: Password,
+}
+
+#[laravel::auth::page(login)]
+pub async fn create() -> Redirect {
+    Redirect::to("http://127.0.0.1:1423/login")
+}
+
+pub async fn show(auth: Auth<User>) -> laravel::Result<Json<serde_json::Value>> {
+    Ok(Json(serde_json::json!({ "user": auth.user().await? })))
+}
+
+pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Json<serde_json::Value>> {
+    let user = auth.attempt(&form.email, &form.password).await?;
+    Ok(Json(serde_json::json!({ "user": user })))
+}
+
+pub async fn destroy(auth: Auth<User>) -> laravel::Result<Json<serde_json::Value>> {
+    auth.logout().await?;
+    Ok(Json(serde_json::json!({ "user": null })))
+}
+
+pub async fn manager(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<serde_json::Value>> {
+    if user.role != "manager" {
+        return Err(laravel::abort(403));
+    }
+    Ok(Json(serde_json::json!({ "allowed": true })))
+}
+
+pub async fn protected(_user: Authenticated<User>) -> Redirect {
+    Redirect::to("http://127.0.0.1:1423/")
+}

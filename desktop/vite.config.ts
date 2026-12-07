@@ -14,7 +14,12 @@ export default defineConfig(() => ({
   clearScreen: false,
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
-    port: 1420,
+    port: 1423,
+    proxy: {
+      "/pos-session": "http://127.0.0.1:8014",
+      "/pos-manager": "http://127.0.0.1:8014",
+      "/pos-protected": "http://127.0.0.1:8014",
+    },
     strictPort: true,
     host: host || false,
     hmr: host

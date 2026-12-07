@@ -7,6 +7,15 @@ const out = new URL("../test-results/local-checkout/", import.meta.url);
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const results = [];
+if (!process.env.POS_TEST_ACCOUNT || !process.env.POS_TEST_PASSWORD) {
+  throw new Error("請以環境變數提供已建立的測試店長 POS_TEST_ACCOUNT、POS_TEST_PASSWORD。");
+}
+async function signIn(page) {
+  await page.getByLabel("帳號", { exact: true }).fill(process.env.POS_TEST_ACCOUNT);
+  await page.getByLabel("密碼", { exact: true }).fill(process.env.POS_TEST_PASSWORD);
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.getByRole("button", { name: "登出並鎖定" }).waitFor();
+}
 try {
   for (const [name, viewport] of [
     ["desktop", { width: 1440, height: 1000 }],
@@ -17,6 +26,7 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("http://127.0.0.1:1423/");
+    await signIn(page);
     await page.getByRole("button", { name: /示範紅茶/ }).click();
     await page.getByLabel("現金實收").fill("1");
     await page.getByRole("button", { name: "確認收款並儲存交易" }).click();
@@ -83,6 +93,7 @@ try {
     const recovery = await browser.newContext({ viewport });
     const recoveryPage = await recovery.newPage();
     await recoveryPage.goto("http://127.0.0.1:1423/");
+    await signIn(recoveryPage);
     await recoveryPage.getByLabel("還原交易備份").setInputFiles(path);
     await recoveryPage.getByText("還原完成，新增 2 筆、略過 0 筆相同交易。").waitFor();
     assert.equal(await recoveryPage.locator(".receipt").count(), 2);
