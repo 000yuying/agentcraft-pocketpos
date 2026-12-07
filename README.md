@@ -6,7 +6,7 @@
 
 操作方式見 backend/README.md；開發前先閱讀 AGENTS.md，涉及官方框架 API 時主動讀取附帶的 Agent Skills 與版本文件。
 
-POS-S003 已新增可操作的本機結帳流程，操作及限制見 [桌面前端說明](desktop/README.md)。瀏覽器 IndexedDB 保存與正式後端分離；本輪不是原生封裝或同步驗收完成。
+POS-S003 已新增可操作的本機結帳流程，操作及限制見 [桌面前端說明](desktop/README.md)。POS-S005 的商品圖為 Unsplash 實拍照片（本地 WebP，不連外），攝影者與授權見 [商品照片授權紀錄](docs/photo-credits.md)。瀏覽器 IndexedDB 保存與正式後端分離；本輪不是原生封裝或同步驗收完成。
 
 ## 本機人工驗收（POS-S004）
 

@@ -30,8 +30,7 @@ import {
   type Product,
   type Receipt,
 } from "./checkout";
-import { products, categories } from "./catalog";
-import { illustrations } from "./illustrations";
+import { products, categories, productPhoto } from "./catalog";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { readBackup, writeBackup } from "./backups";
@@ -202,7 +201,7 @@ onMounted(async () => {
         <div class="categories" aria-label="商品分類"><button v-for="item in categories" :key="item" :aria-pressed="category === item" @click="category = item">{{ item }}</button></div>
         <div class="catalog-scroll"><section class="products" aria-label="商品">
           <button v-for="product in filteredProducts" :key="product.id" class="product" :disabled="busy" @click="add(product)">
-            <span class="art" v-html="illustrations[product.art]"></span><strong>{{ product.name }}</strong><span class="price">{{ money(product.price) }}</span>
+            <span class="photo"><img :src="productPhoto(product.id)" alt="" width="480" height="480" loading="lazy" decoding="async" /></span><strong>{{ product.name }}</strong><span class="price">{{ money(product.price) }}</span>
           </button>
         </section>
         <div v-if="!filteredProducts.length" class="empty"><h2>找不到商品</h2><p>請換個關鍵字，或查看全部分類。</p><button @click="search = ''; category = '全部'">查看全部商品</button></div></div>

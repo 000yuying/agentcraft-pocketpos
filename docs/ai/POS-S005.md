@@ -129,3 +129,22 @@ checkout.ts 的 makeReceipt、totalOf、validateReceipt 原文保留；receipts.
 未啟動常駐伺服器；本輪 Swagger 瀏覽器畫面及「Try it out」人工操作未驗證。未新增測試密碼檔案。未執行 git add、commit、push、合併或發布。Portal workspace-management 不在沙箱可寫範圍，全域索引須由派工者依本節同步，未修改其他專案。
 
 最後檢查：`cargo clippy --all-targets --offline --locked -- -D warnings`、`node --check backend/resources/swagger-ui/swagger-initializer.js` 與 `git diff --check` 均通過。Clippy 同樣使用 worktree 內的 target／build-dir。差異已人工檢視，沒有新增憑證、測試密碼、環境檔或資料庫；未執行專用 secret 掃描，不宣稱完整敏感資料掃描。
+
+## 追加：商品插圖改為實拍照片（2026-12-08）
+
+本人已核准「全換」。前文提到的 SVG 插圖、illustrations.ts 與插圖測試為歷史紀錄，目前行為以本節為準。
+
+- 照片來源：Unsplash（Unsplash License），原圖 800×800 由派工者準備；以 cwebp 縮為 480×480、品質 74、移除中繼資料，放在 `desktop/public/products/<商品 id>.webp`，每張 7–23KB，合計約 288KB。授權與攝影者見 [docs/photo-credits.md](../photo-credits.md)。
+- 對應方式：catalog.ts 移除 `art` 欄位，新增 `productPhoto(id)` 回傳 `/products/<id>.webp`；20 項商品的 id 與照片檔名一一相符，沒有商品需要保留插圖備援。照片路徑不進入購物車／交易紀錄資料。
+- 顯示：目前只有點餐格顯示商品圖（帳單、交易紀錄原本就沒有商品圖，本輪未新增）。`.photo` 統一 4:3（token `--ac-photo-ratio`，取代 `--ac-art`）、`object-fit: cover`，載入前以 tint 底色占位；img alt 為空，名稱以文字呈現。
+- 刪除 `desktop/src/illustrations.ts`；插圖測試改為檢查 20 張照片路徑唯一、檔案存在、為 WebP 且不超過 100KB。
+
+| 檢查 | 實際結果 |
+| --- | --- |
+| `npm --prefix desktop test` | 14 項通過 |
+| `npm --prefix desktop run build` | Vue 型別檢查與正式建置通過，dist 內含 20 張照片 |
+| 1423 預覽（Vite dev，cwd desktop/；後端 8014） | 未重啟即生效；以 qa@test.com 登入，20 張圖片皆載入成功、顯示尺寸一致（1440px 下 156×117）、object-fit 為 cover |
+| 1440px 截圖 | 已拍攝並人工檢視，存於 Repo 外暫存路徑，不提交 |
+| Rust 測試 | 未執行：本輪環境找不到 cargo；backend 未修改 |
+
+觀感較不貼切的照片：鮮奶茶（較像冰拿鐵）、摩卡（較像熱可可）、檸檬紅茶（冰檸檬飲，看不出紅茶）。可日後替換，不影響程式。

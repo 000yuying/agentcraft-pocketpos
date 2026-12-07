@@ -2,6 +2,7 @@
 
 ## 尚未發布
 
+- POS-S005：收銀台 20 項商品的扁平 SVG 插圖改為 Unsplash 實拍照片（本地 WebP），授權見 docs/photo-credits.md。
 - POS-S001：建立獨立私人 Repository 與協作入口；產品完成度以進度文件為準。
 
 STD-S005：同步能力證據及人工驗收規範；未增加產品功能或部署。
