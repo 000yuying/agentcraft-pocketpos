@@ -41,6 +41,8 @@ sh scripts/start-local.sh
 
 規格位於 [docs/api/openapi.json](docs/api/openapi.json)，採 OpenAPI 3.1.0，涵蓋 `/pos-session`、`/pos-manager` 與 `/api/version`。Session Cookie、CSRF、輸入／回應結構及錯誤碼以該檔為準。異動 JSON API 時須同步更新規格與契約測試。
 
+非 production（例如 `APP_ENV=local`）啟動後，Swagger UI 網址為 http://127.0.0.1:8014/docs，規格原檔為 http://127.0.0.1:8014/docs/openapi.json。頁面與資源全部由後端本機提供，不使用 CDN 或外部規格驗證服務；`APP_ENV=production`（含未設定時的框架預設）不註冊文件及資源路由，回應 404。規格採相對伺服器路徑 `/`，可同源使用「Try it out」；登入與 CSRF 仍依既有契約處理。
+
 設定本機既有 Rust 工具鏈及本 worktree 的建置目錄後，在 `backend/` 執行：
 
 ```sh

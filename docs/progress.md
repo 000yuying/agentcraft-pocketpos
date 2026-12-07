@@ -64,3 +64,7 @@ Tauri Vue／TypeScript 官方桌面骨架已建立，鎖定 Tauri CLI／API 2.13
 ### POS-S005 派工者技術驗收（2026-12-07）
 
 派工者實測：cargo fmt／Clippy／15 項 Rust 測試、14 項前端測試與正式建置通過；真實瀏覽器回歸（桌機／手機）通過；390／768／1280px 淺深截圖已比對草稿；實際結帳與收銀員權限抽查通過。axe-core 與人工驗收未執行。詳見 [POS-S005 交接](ai/POS-S005.md)。
+
+### POS-S005 追加 Swagger 文件頁（2026-12-07）
+
+Rust 後端新增非 production 的 `/docs` Swagger UI 與 `/docs/openapi.json` 規格原文，頁面與資源內嵌、無 CDN 或新增相依；production 不註冊文件及資源路由並回應 404。契約測試與規格逐一排除文件路由並記錄理由，保留其他路由的雙向檢查。18 項 Rust 測試、格式、Clippy（全部 targets、警告視為錯誤）與兩項規範一致性檢查通過；Swagger 瀏覽器操作尚未人工驗收。初次共用 build-dir 沙箱權限問題已改用 worktree 內建置目錄解決，所有編譯測試離線鎖版。詳細證據見 POS-S005 交接；Portal 全域進度因可寫範圍限制交由派工者同步。未暫存、提交、推送、合併或發布。

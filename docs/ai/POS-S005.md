@@ -106,3 +106,26 @@ checkout.ts 的 makeReceipt、totalOf、validateReceipt 原文保留；receipts.
 | 鍵盤 | Tab 可依序聚焦導覽按鈕（抽查）；完整手動鍵盤與 axe-core 自動檢查未執行（axe-core 未安裝） |
 
 仍待：人工實機驗收、axe-core 無障礙檢查、Tauri 原生封裝與離線冷啟動。未合併、未發布。
+
+## 追加：Rust 後端 Swagger 文件頁（2026-12-07）
+
+沿用 `feat/POS-S005-ui-redesign`，開始時只有 `backend/resources/swagger-ui/` 為既有未追蹤內容。已核對其中 Swagger UI 5.36.0 的 CSS、bundle、LICENSE、NOTICE 與第三方授權檔，均與派工者提供的本機資產一致，沿用原檔；沒有複製 source map、使用 CDN、新增 crate 或下載套件。
+
+新增 `backend/src/http/handlers/api_docs.rs`，由 `backend/src/app.rs` 使用框架路由設定傳入的組態判斷環境：僅非 production 註冊 `/docs`、`/docs/openapi.json`、CSS、bundle 與 initializer 五條 GET 路由。所有內容編譯時內嵌，規格回傳 `docs/api/openapi.json` 原文；production 不註冊並回應 404。README 補上 http://127.0.0.1:8014/docs。規格原有 `servers: /` 保留，同源「Try it out」沿用既有登入與 CSRF 規則；停用外部 validator。
+
+契約測試及 OpenAPI 的 `x-route-contract-filter` 同步列出五條確切文件路由與排除理由：文件頁、靜態資源及規格本身不屬業務 JSON API；不排除整個 `/docs` 前綴，新增測試確認其他路徑或方法不會被隱藏。`api_docs` HTTP 測試檢查各資源原文及 MIME 類型、未知資源 404、production 五條路由皆 404 且未註冊。
+
+首次測試因預設共用 build-dir 不可寫而失敗，改以 `CARGO_TARGET_DIR` 與 `CARGO_BUILD_BUILD_DIR` 指向 worktree 內的 backend/target 後可離線編譯，未修改 Cargo 設定。首次契約測試暴露註冊階段不能呼叫全域組態，已改用 `with_routing` 傳入的組態。
+
+本輪實際驗證：
+
+| 指令／檢查 | 結果 |
+| --- | --- |
+| `cargo test --offline --locked` | 18 項全部通過，含 2 項文件 HTTP 測試、2 項契約測試及原有 14 項 |
+| `cargo fmt --check` | 通過 |
+| `node scripts/check-standard.mjs` | 0.2.1 引用一致 |
+| `node workspace-packages/engineering-standard/scripts/check.mjs` | 內容與格式檢查通過，僅代表規範一致性 |
+
+未啟動常駐伺服器；本輪 Swagger 瀏覽器畫面及「Try it out」人工操作未驗證。未新增測試密碼檔案。未執行 git add、commit、push、合併或發布。Portal workspace-management 不在沙箱可寫範圍，全域索引須由派工者依本節同步，未修改其他專案。
+
+最後檢查：`cargo clippy --all-targets --offline --locked -- -D warnings`、`node --check backend/resources/swagger-ui/swagger-initializer.js` 與 `git diff --check` 均通過。Clippy 同樣使用 worktree 內的 target／build-dir。差異已人工檢視，沒有新增憑證、測試密碼、環境檔或資料庫；未執行專用 secret 掃描，不宣稱完整敏感資料掃描。

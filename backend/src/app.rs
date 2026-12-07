@@ -14,9 +14,15 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
-        .with_routing(|routing, _| {
+        .with_routing(|routing, config| {
+            let docs_enabled = !config.app.env.is_production();
             routing
-                .web(routes::web::routes)
+                .web(move |route| {
+                    if docs_enabled {
+                        crate::http::handlers::api_docs::routes(route);
+                    }
+                    routes::web::routes(route);
+                })
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
