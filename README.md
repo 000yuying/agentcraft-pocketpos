@@ -36,8 +36,6 @@
 
 ## 畫面
 
-截圖待補
-
 ![收銀畫面](docs/images/checkout.png)
 ![交易紀錄](docs/images/receipts.png)
 
