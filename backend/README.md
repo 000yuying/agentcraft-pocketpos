@@ -6,7 +6,7 @@
 
 Migration：`cargo run -- migrate`。測試：`cargo test --locked`。
 
-啟動：`cargo run -- serve --host 127.0.0.1 --port 8014`。/up 應回應 HTTP 200；/api/version 為官方骨架的版本端點，已知差異見 ADR。
+啟動：在根目錄複製 `.env.example` 為 `.env`，修改 APP_PORT／API_PORT，再執行 `node scripts/local-run.mjs backend`（預設 API_PORT=8131；環境變數優先）。/up 應回應 HTTP 200；/api/version 為官方骨架的版本端點，已知差異見 ADR。
 
 官方 Agent Skills 位於 .agents/skills，修改前須讀取對應 SKILL.md 與套件附帶文件。以下保留官方骨架原文供追溯，中文操作及狀態以本段與 ADR 為準。
 

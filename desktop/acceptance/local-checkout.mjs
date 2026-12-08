@@ -1,13 +1,14 @@
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
+import { localConfig } from "../../scripts/local-config.mjs";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 const out = new URL("../test-results/local-checkout/", import.meta.url);
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const results = [];
-const baseUrl = process.env.POS_BASE_URL || "http://127.0.0.1:1423";
+const baseUrl = localConfig().appOrigin;
 async function openMobileBill(page) { if (page.viewportSize().width < 640) await page.getByRole("button", { name: "查看帳單", exact: true }).click(); }
 async function showHistory(page) { await page.getByRole("button", { name: /交易紀錄/ }).click(); }
 async function showCheckout(page) { await page.getByRole("button", { name: /收銀$/, exact: false }).click(); }

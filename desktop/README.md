@@ -7,10 +7,10 @@
 需要 Node.js 22.18 以上。從本目錄執行：
 
 ```sh
-npm run dev -- --host 127.0.0.1 --port 1423 --strictPort
+npm run dev -- --host 127.0.0.1
 ```
 
-服務顯示 ready 後開啟 http://127.0.0.1:1423/。點選紅茶，輸入 100，按「收款 $35」：預期應收 35、找零 65，購物車清空，交易紀錄增加一筆。重新整理應保留紀錄。實收不足、非法輸入或儲存失敗不清空購物車。每筆交易有獨立 UUID，重複識別不得覆寫已保存交易。
+服務顯示 ready 後開啟 http://127.0.0.1:8130/。點選紅茶，輸入 100，按「收款 $35」：預期應收 35、找零 65，購物車清空，交易紀錄增加一筆。重新整理應保留紀錄。實收不足、非法輸入或儲存失敗不清空購物車。每筆交易有獨立 UUID，重複識別不得覆寫已保存交易。
 
 交易只在此瀏覽器／此來源網址保存，切換連接埠或瀏覽器不會共用。清除網站資料會刪除紀錄；店長可下載備份並在另一瀏覽器還原。離線可在已載入的頁面繼續結帳；尚未實作 Service Worker，因此不宣稱關閉頁面後可離線重新啟動。不要用此驗證版處理正式收銀資料。
 
@@ -21,7 +21,7 @@ npm test
 npm run build
 ```
 
-目前十四項單元測試通過、Vue 型別檢查及 Vite 正式建置成功。瀏覽器驗收使用既有 Playwright 與 Chromium，不增加正式產品依賴。先在可存取的驗收環境安裝 Playwright 並設定 PLAYWRIGHT_MODULE 指向該套件入口（若可直接解析 playwright 則可省略），依實際瀏覽器快取設定 PLAYWRIGHT_BROWSERS_PATH，再執行 `npm run test:local`。腳本預設對 1423 本機服務測試，不會自行啟動服務或接觸正式後端。
+目前十四項單元測試通過、Vue 型別檢查及 Vite 正式建置成功。瀏覽器驗收使用既有 Playwright 與 Chromium，不增加正式產品依賴。先在可存取的驗收環境安裝 Playwright 並設定 PLAYWRIGHT_MODULE 指向該套件入口（若可直接解析 playwright 則可省略），依實際瀏覽器快取設定 PLAYWRIGHT_BROWSERS_PATH，再執行 `npm run test:local`。腳本預設對 8130 本機服務測試，不會自行啟動服務或接觸正式後端。
 
 桌面與手機驗收會建立隔離瀏覽器環境，測試實收不足、結帳保存、重新整理、斷網結帳、重複識別拒絕及水平溢出。截圖與紀錄在 test-results/local-checkout，依忽略規則不提交。
 
@@ -36,7 +36,7 @@ npm run build
 
 ## POS-S004 登入整合
 
-本機預覽改由 127.0.0.1:1423 提供，透過 Vite 同源代理連接 127.0.0.1:8014。啟動及建立自選帳密見根 README「本機人工驗收」。開班登入一次；已開啟畫面可離線結帳，重新整理需後端驗證。備份與還原只限店長且每次需連線授權。直接讀取或修改 IndexedDB 的裝置擁有者不受網頁權限隔離；目前不是多使用者安全資料庫或原生 Tauri 登入整合。
+本機預覽改由 127.0.0.1:8130 提供，透過 Vite 同源代理連接 127.0.0.1:8131。啟動及建立自選帳密見根 README「本機人工驗收」。開班登入一次；已開啟畫面可離線結帳，重新整理需後端驗證。備份與還原只限店長且每次需連線授權。直接讀取或修改 IndexedDB 的裝置擁有者不受網頁權限隔離；目前不是多使用者安全資料庫或原生 Tauri 登入整合。
 
 
 ## POS-S005 觸控介面
@@ -45,16 +45,4 @@ npm run build
 
 左側導覽可開啟交易紀錄，店長另有備份還原頁；手機導覽在底部，完整帳單接在商品下方。頂列顯示連線狀態、角色及深色切換，主題預設跟隨系統，手動選擇會保留於此瀏覽器。離線已開啟畫面仍可結帳，離線重新整理會鎖定；登出名稱為「登出並鎖定」，後端撤銷失敗時恢復連線再按「撤銷後端登入」。
 
-沿用已備妥的 node_modules，不需重新安裝。可指定本機後端來源及前端埠：
-
-```sh
-POS_BACKEND_ORIGIN=http://127.0.0.1:8015 npm run dev -- --host 127.0.0.1 --port 1424
-```
-
-POS_BACKEND_ORIGIN 預設為 http://127.0.0.1:8014；前端預設 1423，保留 strictPort，CLI --port 可覆寫。瀏覽器回歸以相同網址執行，並沿用自行設定的 POS_TEST_ACCOUNT、POS_TEST_PASSWORD：
-
-```sh
-POS_BASE_URL=http://127.0.0.1:1424 npm run test:local
-```
-
-POS_BASE_URL 預設為 http://127.0.0.1:1423。需有既有 Playwright、Chromium 與可用測試店長；本輪環境缺少 Playwright，未安裝，瀏覽器回歸尚未完成。切換來源或埠不會共用既有交易。
+沿用已備妥的 node_modules，不需重新安裝。在根目錄複製 `.env.example` → 修改 APP_PORT／API_PORT → 執行 `sh scripts/start-local.sh`；細節見根 README「本機埠號設定」。預設前端 8130、後端 8131，環境變數優先，Vite 保持 strictPort。回歸腳本依相同 APP_PORT 產生 baseURL，仍需 POS_TEST_ACCOUNT／POS_TEST_PASSWORD 與既有 Playwright／Chromium。舊 POS_BACKEND_ORIGIN、POS_BASE_URL 已移除。

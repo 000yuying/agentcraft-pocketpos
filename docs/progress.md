@@ -72,3 +72,13 @@ Rust 後端新增非 production 的 `/docs` Swagger UI 與 `/docs/openapi.json` 
 ### POS-S005 商品實拍照片（2026-12-08）
 
 經本人核准，20 項商品的扁平 SVG 插圖全部改為 Unsplash 實拍照片（480×480 WebP，每張 7–23KB，放在 desktop/public/products/），商品卡統一 4:3、object-fit: cover；刪除 illustrations.ts，照片路徑由商品 id 推導、不寫入交易紀錄。攝影者與授權見 [商品照片授權紀錄](photo-credits.md)。前端 14 項測試（含新照片檢查）、型別檢查與正式建置通過；1423 預覽以 qa@test.com 登入、1440px 截圖確認 20 張無破圖、尺寸一致。後端未修改，本輪環境無 Rust 工具鏈，未重跑 cargo。詳見 POS-S005 交接。
+
+## POS-S006 本機埠號環境設定（2026-12-08）
+
+feat/POS-S006-local-port 由 caf37b0 起點實作：根環境檔統一 APP_PORT／API_PORT，預設 8130／8131 集中管理，連動 Vite／代理、APP_URL、Tauri 官方 --config devUrl 覆寫、後端登入導向及受限 CORS、瀏覽器測試網址。16 項前端測試、型別／建置、兩項規範檢查、git diff --check 通過。Cargo／rustc 缺少，Rust 檢查未執行；Playwright 缺少，瀏覽器回歸未啟動。預設與自訂埠實際啟動、Tauri 及新增 Rust 測試待派工者驗證。全域 Portal 索引在可寫範圍外，交派工者同步。詳見 [POS-S006 交接](ai/POS-S006.md)；未推送、合併或發布。
+
+提交限制：本輪 `git add` 因實際 Git metadata 不在可寫範圍而無法建立 index.lock；修改保留，尚未提交。預定訊息為 `feat(POS-S006): 本機埠號改由環境檔設定`。
+
+## POS-S007 面試作品說明（2026-12-08）
+
+README 已改寫為面試官閱讀的作品說明，功能、技術亮點與啟動步驟已核對程式碼；原 README 全文逐位元組保留於 [開發操作紀錄](development-log.md)。僅預留截圖連結，未產生圖片。兩項規範一致性檢查與 git diff --check 通過，未重跑產品測試或宣稱新的功能驗收。未嘗試提交、推送、合併或發布；待本人審查。Portal 全域索引在可寫範圍外，交由派工者同步。詳見 [POS-S007 交接](ai/POS-S007.md)。
