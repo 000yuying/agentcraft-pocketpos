@@ -6,7 +6,7 @@
 
 操作方式見 backend/README.md；開發前先閱讀 AGENTS.md，涉及官方框架 API 時主動讀取附帶的 Agent Skills 與版本文件。
 
-POS-S003 已新增可操作的本機結帳流程，操作及限制見 [桌面前端說明](desktop/README.md)。瀏覽器 IndexedDB 保存與正式後端分離；本輪不是原生封裝或同步驗收完成。
+POS-S003 已新增可操作的本機結帳流程，操作及限制見 [桌面前端說明](desktop/README.md)。POS-S005 的商品圖為 Unsplash 實拍照片（本地 WebP，不連外），攝影者與授權見 [商品照片授權紀錄](docs/photo-credits.md)。瀏覽器 IndexedDB 保存與正式後端分離；本輪不是原生封裝或同步驗收完成。
 
 ## 本機人工驗收（POS-S004）
 
@@ -40,6 +40,8 @@ sh scripts/start-local.sh
 ## JSON API 契約（POS-S004）
 
 規格位於 [docs/api/openapi.json](docs/api/openapi.json)，採 OpenAPI 3.1.0，涵蓋 `/pos-session`、`/pos-manager` 與 `/api/version`。Session Cookie、CSRF、輸入／回應結構及錯誤碼以該檔為準。異動 JSON API 時須同步更新規格與契約測試。
+
+非 production（例如 `APP_ENV=local`）啟動後，Swagger UI 網址為 http://127.0.0.1:8014/docs，規格原檔為 http://127.0.0.1:8014/docs/openapi.json。頁面與資源全部由後端本機提供，不使用 CDN 或外部規格驗證服務；`APP_ENV=production`（含未設定時的框架預設）不註冊文件及資源路由，回應 404。規格採相對伺服器路徑 `/`，可同源使用「Try it out」；登入與 CSRF 仍依既有契約處理。
 
 設定本機既有 Rust 工具鏈及本 worktree 的建置目錄後，在 `backend/` 執行：
 

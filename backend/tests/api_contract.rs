@@ -32,6 +32,9 @@ fn excluded(method: &str, path: &str) -> bool {
     matches!(
         (method, path),
         ("GET", "/" | "/login" | "/pos-protected" | "/up" | "/_workflow/resume")
+            // 文件頁、靜態資源與規格原檔不是業務 JSON API；只排除確切路徑。
+            | ("GET", "/docs" | "/docs/openapi.json" | "/docs/swagger-ui.css"
+                | "/docs/swagger-ui-bundle.js" | "/docs/swagger-initializer.js")
             | ("POST", "/broadcasting/auth" | "/_workflow/resume")
             | ("ANY", "/{fallback}" | "/api/{fallback}")
     )
@@ -76,4 +79,11 @@ async fn registered_routes_match_openapi(app: Application) {
         missing.is_empty() && stale.is_empty(),
         "實作有但規格沒有：{missing:#?}\n規格有但實作沒有：{stale:#?}"
     );
+}
+
+#[test]
+fn docs_exclusion_does_not_hide_other_json_routes() {
+    assert!(excluded("GET", "/docs/openapi.json"));
+    assert!(!excluded("GET", "/docs/new-api"));
+    assert!(!excluded("POST", "/docs"));
 }

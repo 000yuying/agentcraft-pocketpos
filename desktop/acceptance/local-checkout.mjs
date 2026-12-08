@@ -7,6 +7,11 @@ const out = new URL("../test-results/local-checkout/", import.meta.url);
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const results = [];
+const baseUrl = process.env.POS_BASE_URL || "http://127.0.0.1:1423";
+async function openMobileBill(page) { if (page.viewportSize().width < 640) await page.getByRole("button", { name: "查看帳單", exact: true }).click(); }
+async function showHistory(page) { await page.getByRole("button", { name: /交易紀錄/ }).click(); }
+async function showCheckout(page) { await page.getByRole("button", { name: /收銀$/, exact: false }).click(); }
+async function showBackup(page) { await page.getByRole("button", { name: /備份還原/ }).click(); }
 if (!process.env.POS_TEST_ACCOUNT || !process.env.POS_TEST_PASSWORD) {
   throw new Error("請以環境變數提供已建立的測試店長 POS_TEST_ACCOUNT、POS_TEST_PASSWORD。");
 }
@@ -25,31 +30,40 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("http://127.0.0.1:1423/");
+    await page.goto(baseUrl);
     await signIn(page);
-    await page.getByRole("button", { name: /示範紅茶/ }).click();
+    await page.getByRole("button", { name: /^紅茶/ }).click();
+    await openMobileBill(page);
     await page.getByLabel("現金實收").fill("1");
-    await page.getByRole("button", { name: "確認收款並儲存交易" }).click();
+    await page.getByRole("button", { name: /^收款/ }).click();
     await page.getByRole("alert").waitFor();
     assert.match(await page.getByRole("alert").textContent(), /足額/);
     assert.equal(await page.locator(".cart li").count(), 1);
     await page.getByLabel("現金實收").fill("100");
-    await page.getByRole("button", { name: "確認收款並儲存交易" }).click();
+    await page.getByRole("button", { name: /^收款/ }).click();
     await page.getByRole("status").waitFor();
     assert.match(await page.getByRole("status").textContent(), /65/);
-    assert.equal(await page.locator(".receipt").count(), 1);
     assert.equal(await page.locator(".cart li").count(), 0);
+    await showHistory(page);
+    assert.equal(await page.locator(".receipt").count(), 1);
     await page.reload();
+    await page.getByRole("button", { name: "登出並鎖定" }).waitFor();
+    await showHistory(page);
     await page.locator(".receipt").waitFor();
-    assert.match(await page.locator(".receipt").textContent(), /示範紅茶 × 1/);
+    assert.match(await page.locator(".receipt").textContent(), /紅茶 × 1/);
+    await showCheckout(page);
     await context.setOffline(true);
-    await page.getByRole("button", { name: /示範三明治/ }).click();
+    await page.getByRole("button", { name: /燻雞三明治/ }).click();
+    await openMobileBill(page);
     await page.getByLabel("現金實收").fill("100");
-    await page.getByRole("button", { name: "確認收款並儲存交易" }).click();
+    await page.getByRole("button", { name: /^收款/ }).click();
     await page.getByRole("status").waitFor();
+    await showHistory(page);
     assert.equal(await page.locator(".receipt").count(), 2);
     await context.setOffline(false);
     await page.reload();
+    await page.getByRole("button", { name: "登出並鎖定" }).waitFor();
+    await showHistory(page);
     await page.locator(".receipt").first().waitFor();
     assert.equal(await page.locator(".receipt").count(), 2);
     assert.equal(
@@ -75,6 +89,7 @@ try {
       };
     });
     assert.deepEqual(duplicate, { rejected: true, before: 2, after: 2 });
+    await showBackup(page);
     const downloadWait = page.waitForEvent("download");
     await page.getByRole("button", { name: "下載交易備份" }).click();
     const download = await downloadWait;
@@ -92,12 +107,16 @@ try {
     assert.deepEqual(backupCheck, { rejected:true, count:2 });
     const recovery = await browser.newContext({ viewport });
     const recoveryPage = await recovery.newPage();
-    await recoveryPage.goto("http://127.0.0.1:1423/");
+    await recoveryPage.goto(baseUrl);
     await signIn(recoveryPage);
+    await showBackup(recoveryPage);
     await recoveryPage.getByLabel("還原交易備份").setInputFiles(path);
     await recoveryPage.getByText("還原完成，新增 2 筆、略過 0 筆相同交易。").waitFor();
+    await showHistory(recoveryPage);
     assert.equal(await recoveryPage.locator(".receipt").count(), 2);
     await recoveryPage.reload();
+    await recoveryPage.getByRole("button", { name: "登出並鎖定" }).waitFor();
+    await showHistory(recoveryPage);
     await recoveryPage.locator(".receipt").first().waitFor();
     assert.equal(await recoveryPage.locator(".receipt").count(), 2);
     await recovery.close();

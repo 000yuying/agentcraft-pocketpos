@@ -17,6 +17,7 @@
     "excluded": [
       "GET /：Inertia 網頁",
       "GET /login、GET /pos-protected：導向",
+      "GET /docs、GET /docs/openapi.json、GET /docs/swagger-ui.css、GET /docs/swagger-ui-bundle.js、GET /docs/swagger-initializer.js：非 production 文件頁、規格原檔與本機靜態資源，非業務 JSON API；逐一路徑排除，不排除整個 /docs 前綴",
       "GET /up：框架 HTML 健康頁",
       "POST /broadcasting/auth：框架廣播授權協定（非本專案業務 JSON API）",
       "GET／POST /_workflow/resume：框架工作流程協定",
