@@ -82,3 +82,7 @@ feat/POS-S006-local-port 由 caf37b0 起點實作：根環境檔統一 APP_PORT�
 ## POS-S007 面試作品說明（2026-12-08）
 
 README 已改寫為面試官閱讀的作品說明，功能、技術亮點與啟動步驟已核對程式碼；原 README 全文逐位元組保留於 [開發操作紀錄](development-log.md)。僅預留截圖連結，未產生圖片。兩項規範一致性檢查與 git diff --check 通過，未重跑產品測試或宣稱新的功能驗收。未嘗試提交、推送、合併或發布；待本人審查。Portal 全域索引在可寫範圍外，交由派工者同步。詳見 [POS-S007 交接](ai/POS-S007.md)。
+
+## POS-S008 正式環境容器化（2026-12-09）
+
+新增 Node 22／Rust 1.99 多階段建置、非 root 後端與 Caddy 同源入口、一次性 Migration、SQLite volume、正式環境範例與備份維運文件。主機僅發布 loopback 8130，既有 CI 與本機開發設定不變。desktop 16 項測試、兩項規範檢查、entrypoint shell 語法與 git diff --check 通過；Docker／Cargo、框架設定相容性及 HTTPS Cookie、容器／備份還原尚待 Claude 沙箱外驗證，未部署。詳見 [POS-S008 交接](ai/POS-S008.md)及[容器部署文件](deployment/docker.md)。未提交；Portal 全域索引在可寫範圍外，交由派工者同步。

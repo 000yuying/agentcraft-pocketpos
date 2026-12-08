@@ -25,3 +25,7 @@ target/
 
 # 桌面瀏覽器驗收截圖與合成交易紀錄
 /desktop/test-results/
+
+# 正式部署祕密（不得提交）
+/deploy/.env
+/deploy/backups/
