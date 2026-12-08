@@ -8,9 +8,19 @@
 
 POS-S003 已新增可操作的本機結帳流程，操作及限制見 [桌面前端說明](desktop/README.md)。POS-S005 的商品圖為 Unsplash 實拍照片（本地 WebP，不連外），攝影者與授權見 [商品照片授權紀錄](docs/photo-credits.md)。瀏覽器 IndexedDB 保存與正式後端分離；本輪不是原生封裝或同步驗收完成。
 
+## 本機埠號設定（POS-S006／STD-S008）
+
+需要 Node.js 22.18 以上。在根目錄複製 `.env.example` 為 `.env`，修改 `APP_PORT`（預設 8130）與 `API_PORT`（預設 8131），再執行 `sh scripts/start-local.sh`。沒有根目錄環境檔仍使用預設值；Infrastructure 傳入的環境變數優先於檔案。實際環境檔均不提交。後端資料庫及密鑰仍使用 `backend/.env`。
+
+埠號預設集中於 `scripts/local-ports.json`，範例檔列出相同值。只啟動前端用 `npm --prefix desktop run dev -- --host 127.0.0.1`；只啟動後端用 `node scripts/local-run.mjs backend`。請使用此腳本啟動後端：它明確傳入 `serve --host 127.0.0.1 --port <API_PORT>`，並將 APP_URL 設為後端網址；直接呼叫框架 serve 會採框架自己的預設。
+
+前端保持 strictPort，請用 APP_PORT 設定埠號，避免額外傳入 Vite `--port`。Vite 同源代理依 API_PORT 指向本機後端；前端登入導向、測試 baseURL、Tauri devUrl 及 CORS 依 APP_PORT 推算。CORS 僅允許 http 的 localhost／127.0.0.1 與 APP_PORT，不使用萬用來源。舊 POS_BACKEND_ORIGIN、POS_BASE_URL 已移除，請改用 APP_PORT／API_PORT。切換埠號會改變 IndexedDB 來源，請先備份。
+
+原生開發執行 `npm --prefix desktop run tauri dev`。啟動器使用 Tauri 官方支援的 JSON `--config` 合併 `build.devUrl`，以相同環境啟動 beforeDevCommand，不產生或提交本機覆寫檔；原生建置仍可用 `npm --prefix desktop run tauri build`。直接呼叫 tauri dev 不會套用此入口。官方說明：[CLI](https://v2.tauri.app/reference/cli/)、[設定合併](https://v2.tauri.app/develop/configuration-files/)。原生與實際預設／自訂埠啟動仍待派工者驗證。
+
 ## 本機人工驗收（POS-S004）
 
-先使用已準備的 Rust 工具鏈設定 `CARGO_HOME`、`RUSTUP_HOME` 並將 `$CARGO_HOME/bin` 加入 PATH；不安裝新套件。首次在 `backend/` 複製 `.env.example` 為未追蹤的 `.env`，保留 `SESSION_DRIVER=database`、`CACHE_STORE=database`，將 `APP_URL` 設為 `http://127.0.0.1:8014`。在根目錄執行：
+先使用已準備的 Rust 工具鏈設定 `CARGO_HOME`、`RUSTUP_HOME` 並將 `$CARGO_HOME/bin` 加入 PATH；不安裝新套件。首次在 `backend/` 複製 `.env.example` 為未追蹤的 `.env`，保留 `SESSION_DRIVER=database`、`CACHE_STORE=database`；`APP_URL` 由本機啟動腳本推算。在根目錄執行：
 
 ```sh
 (cd backend && CARGO_TARGET_DIR="$PWD/target" cargo run --offline --locked -- key:generate)
@@ -26,9 +36,9 @@ POS-S003 已新增可操作的本機結帳流程，操作及限制見 [桌面前
 sh scripts/start-local.sh
 ```
 
-登入網址：http://127.0.0.1:1423/login 。後端 HTTP 行為（登入、CSRF、角色 403、登出、限流）已由派工者實測，見 docs/ai/POS-S004.md；以下瀏覽器人工驗收尚待執行：
+登入網址：http://127.0.0.1:8130/login 。後端 HTTP 行為（登入、CSRF、角色 403、登出、限流）已由派工者實測，見 docs/ai/POS-S004.md；以下瀏覽器人工驗收尚待執行：
 
-1. 未登入開啟收銀網址應顯示登入頁；直接開啟 http://127.0.0.1:8014/pos-protected 應導向登入。
+1. 未登入開啟收銀網址應顯示登入頁；直接開啟 http://127.0.0.1:8131/pos-protected 應導向登入。
 2. 使用自行建立的店長登入，選商品、輸入現金、完成結帳；重新整理應保留交易。下載備份、重匯略過相同交易、另一瀏覽器登入店長後還原備份。
 3. 登出再以收銀員登入，只可結帳，無備份／還原操作；同源請求 `/pos-manager` 應回應 403。登出後請求該端點應回應 401；舊 session Cookie 不得繼續使用。
 4. 分別使用不存在帳號及錯誤密碼，皆顯示相同通用訊息；同 IP 每分鐘五次登入請求後回應 429，稍候再試。
@@ -41,7 +51,7 @@ sh scripts/start-local.sh
 
 規格位於 [docs/api/openapi.json](docs/api/openapi.json)，採 OpenAPI 3.1.0，涵蓋 `/pos-session`、`/pos-manager` 與 `/api/version`。Session Cookie、CSRF、輸入／回應結構及錯誤碼以該檔為準。異動 JSON API 時須同步更新規格與契約測試。
 
-非 production（例如 `APP_ENV=local`）啟動後，Swagger UI 網址為 http://127.0.0.1:8014/docs，規格原檔為 http://127.0.0.1:8014/docs/openapi.json。頁面與資源全部由後端本機提供，不使用 CDN 或外部規格驗證服務；`APP_ENV=production`（含未設定時的框架預設）不註冊文件及資源路由，回應 404。規格採相對伺服器路徑 `/`，可同源使用「Try it out」；登入與 CSRF 仍依既有契約處理。
+非 production（例如 `APP_ENV=local`）啟動後，Swagger UI 網址為 http://127.0.0.1:8131/docs，規格原檔為 http://127.0.0.1:8131/docs/openapi.json。頁面與資源全部由後端本機提供，不使用 CDN 或外部規格驗證服務；`APP_ENV=production`（含未設定時的框架預設）不註冊文件及資源路由，回應 404。規格採相對伺服器路徑 `/`，可同源使用「Try it out」；登入與 CSRF 仍依既有契約處理。
 
 設定本機既有 Rust 工具鏈及本 worktree 的建置目錄後，在 `backend/` 執行：
 

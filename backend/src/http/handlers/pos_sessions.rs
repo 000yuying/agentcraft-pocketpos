@@ -15,7 +15,7 @@ pub struct Login {
 
 #[laravel::auth::page(login)]
 pub async fn create() -> Redirect {
-    Redirect::to("http://127.0.0.1:1423/login")
+    Redirect::to(format!("{}/login", crate::config::local_ports::app_origin()))
 }
 
 pub async fn show(auth: Auth<User>) -> laravel::Result<Json<serde_json::Value>> {
@@ -40,5 +40,5 @@ pub async fn manager(Authenticated(user): Authenticated<User>) -> laravel::Resul
 }
 
 pub async fn protected(_user: Authenticated<User>) -> Redirect {
-    Redirect::to("http://127.0.0.1:1423/")
+    Redirect::to(format!("{}/", crate::config::local_ports::app_origin()))
 }

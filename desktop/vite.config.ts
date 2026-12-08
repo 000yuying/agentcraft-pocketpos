@@ -2,7 +2,9 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 // @ts-expect-error 現有環境未包含 @types/node 型別套件
 import process from "node:process";
-const backendOrigin = process.env.POS_BACKEND_ORIGIN || "http://127.0.0.1:8014";
+import { localConfig } from "../scripts/local-config.mjs";
+const config = localConfig();
+const backendOrigin = config.apiOrigin;
 const host = process.env.TAURI_DEV_HOST;
 
 // 桌面前端開發設定。
@@ -11,9 +13,10 @@ export default defineConfig(() => ({
 
   // 保留後端錯誤輸出。
   clearScreen: false,
-  // 預設埠可由 CLI 覆寫；埠被占用時直接失敗。
+  // 埠號由根目錄環境檔設定；埠被占用時直接失敗。
+  preview: { port: config.APP_PORT, strictPort: true, host: "127.0.0.1" },
   server: {
-    port: 1423,
+    port: config.APP_PORT,
     proxy: {
       "/pos-session": backendOrigin,
       "/pos-manager": backendOrigin,
@@ -25,7 +28,7 @@ export default defineConfig(() => ({
       ? {
           protocol: "ws",
           host,
-          port: 1421,
+          port: config.APP_PORT,
         }
       : undefined,
     watch: {
