@@ -90,3 +90,7 @@ README 已改寫為面試官閱讀的作品說明，功能、技術亮點與啟�
 ## POS-S009 README 新手友善版（2026-12-11）
 
 README 改為「使用說明（新手友善版）」，所有指令、埠號、路由、畫面訊息與成功訊息已對照目前程式及框架原始碼；保留畫面截圖，並寫入 POS-S008 容器設定現況（本機實測、未正式部署）。改寫前 README 全文附於[開發紀錄](development-log.md)。兩項規範檢查、前端 16 項測試（安裝依賴後）、前端建置、連結檢查與 git diff --check 通過；Cargo 不在環境中，Rust 檢查與實際啟動未執行。未提交或推送，待本人審查。詳見 [POS-S009 交接](ai/POS-S009.md)。
+
+## POS-S010 自動建置映像（2026-12-12）
+
+新增 `.github/workflows/release.yml`：PR 只建置、不推送；合併到 develop／main 後建置 linux/amd64 映像推到 GHCR 私人倉庫，標籤為短 SHA 與分支名稱。目前只建置不部署，上線時依 Infrastructure 的 CI/CD 規劃加入手動觸發部署。尚未在 GitHub 實際執行。
