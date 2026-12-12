@@ -197,14 +197,14 @@ sh scripts/start-local.sh
 
 | 要解決的問題 | 做法 | 相關檔案 |
 | --- | --- | --- |
-| 斷網時交易不能遺失 | 交易寫進 IndexedDB 成功後才清空帳單；存檔失敗就保留輸入 | `desktop/src/receipts.ts`、`desktop/src/App.vue` |
-| 金額計算不能有誤差 | 全部用整數新臺幣計算總額、實收與找零，拒絕不合理的數量與金額 | `desktop/src/checkout.ts` |
-| 還原時不能只還原一半 | 用 IndexedDB 交易（transaction，全部成功或全部取消）一次寫入；相同略過、衝突整批取消 | `desktop/src/backups.ts`、`desktop/src/receipts.ts` |
-| 離線登出也要馬上鎖住畫面 | 先清除畫面上的使用者與帳單，再嘗試後端登出；失敗時提示補做 | `desktop/src/App.vue` |
-| 只有店長能備份還原 | 用框架的 Session 驗證登入；備份還原前向後端確認店長角色；登入每分鐘限 5 次；請求帶 CSRF 權杖（防止別的網站冒用你的登入狀態） | `backend/src/http/handlers/pos_sessions.rs`、`backend/src/routes/web.rs`、`desktop/src/session.ts` |
-| API 文件和實際程式可能對不上 | 測試會把 OpenAPI 規格（描述 API 的標準格式）和框架實際路由雙向比對 | `docs/api/openapi.json`、`backend/tests/api_contract.rs` |
-| 上線時前後端網址要一致 | Caddy 讓收銀畫面和後端共用同一個網址（同源），不用放寬跨網站存取（CORS）；正式環境關閉 API 文件頁 | `Dockerfile`、`deploy/Caddyfile`、`deploy/compose.yaml` |
-| 埠號散落各處難以修改 | 預設埠號集中在一個檔案，啟動腳本、前端代理與測試都從這裡推算 | `scripts/local-ports.json`、`scripts/local-config.mjs` |
+| 斷網時交易不能遺失 | 交易寫進 IndexedDB 成功後才清空帳單；存檔失敗就保留輸入 | [`receipts.ts`](desktop/src/receipts.ts)、[`App.vue`](desktop/src/App.vue) |
+| 金額計算不能有誤差 | 全部用整數新臺幣計算總額、實收與找零，拒絕不合理的數量與金額 | [`checkout.ts`](desktop/src/checkout.ts) |
+| 還原時不能只還原一半 | 用 IndexedDB 交易（transaction，全部成功或全部取消）一次寫入；相同略過、衝突整批取消 | [`backups.ts`](desktop/src/backups.ts)、[`receipts.ts`](desktop/src/receipts.ts) |
+| 離線登出也要馬上鎖住畫面 | 先清除畫面上的使用者與帳單，再嘗試後端登出；失敗時提示補做 | [`App.vue`](desktop/src/App.vue) |
+| 只有店長能備份還原 | 用框架的 Session 驗證登入；備份還原前向後端確認店長角色；登入每分鐘限 5 次；請求帶 CSRF 權杖（防止別的網站冒用你的登入狀態） | [`pos_sessions.rs`](backend/src/http/handlers/pos_sessions.rs)、[`web.rs`](backend/src/routes/web.rs)、[`session.ts`](desktop/src/session.ts) |
+| API 文件和實際程式可能對不上 | 測試會把 OpenAPI 規格（描述 API 的標準格式）和框架實際路由雙向比對 | [`openapi.json`](docs/api/openapi.json)、[`api_contract.rs`](backend/tests/api_contract.rs) |
+| 上線時前後端網址要一致 | Caddy 讓收銀畫面和後端共用同一個網址（同源），不用放寬跨網站存取（CORS）；正式環境關閉 API 文件頁 | `Dockerfile`、[`Caddyfile`](deploy/Caddyfile)、[`compose.yaml`](deploy/compose.yaml) |
+| 埠號散落各處難以修改 | 預設埠號集中在一個檔案，啟動腳本、前端代理與測試都從這裡推算 | [`local-ports.json`](scripts/local-ports.json)、[`local-config.mjs`](scripts/local-config.mjs) |
 
 ---
 
