@@ -39,7 +39,7 @@ jobs:
           provenance: false
           tags: |
             ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-api:${{ steps.meta.outputs.tag }}
-            ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-api:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-api:${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
       - uses: docker/build-push-action@v6
@@ -51,6 +51,6 @@ jobs:
           provenance: false
           tags: |
             ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-web:${{ steps.meta.outputs.tag }}
-            ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-web:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-web:${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
