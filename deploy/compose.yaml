@@ -1,0 +1,56 @@
+name: pocketpos
+
+x-backend: &backend
+  image: pocketpos-backend:local
+  build:
+    context: ..
+    dockerfile: Dockerfile
+    target: backend
+  env_file:
+    - path: .env
+      required: true
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    DATABASE_URL: sqlite:///data/database.sqlite?mode=rwc
+    DB_CONNECTION: sqlite
+    SESSION_DRIVER: database
+    SESSION_SECURE_COOKIE: "true"
+    SESSION_SAME_SITE: lax
+    CACHE_STORE: database
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: info
+  volumes:
+    - sqlite-data:/data
+
+services:
+  migrate:
+    <<: *backend
+    command: [migrate, --force]
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  app:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 40s
+
+  web:
+    image: pocketpos-web:local
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: web
+    ports:
+      - "127.0.0.1:${APP_PORT:-8130}:8080"
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  sqlite-data:

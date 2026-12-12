@@ -75,6 +75,10 @@
 
 只啟動前端可用 `npm --prefix desktop run dev -- --host 127.0.0.1`；只啟動後端用 `node scripts/local-run.mjs backend`。原生開發與建置入口為 `npm --prefix desktop run tauri dev`、`npm --prefix desktop run tauri build`，尚待原生驗證。完整埠號與人工驗收細節見[開發操作紀錄](docs/development-log.md)。
 
+## 正式環境容器
+
+Docker 多階段建置、Caddy 同源入口、Cloudflare Tunnel、SQLite 備份及沙箱外驗證步驟見[正式環境容器部署說明](docs/deployment/docker.md)。目前設定尚待實際容器建置與 HTTPS 驗證，未部署。
+
 ## 測試
 
 前端單元測試、型別檢查與建置：
