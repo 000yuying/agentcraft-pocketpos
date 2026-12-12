@@ -86,3 +86,7 @@ README 已改寫為面試官閱讀的作品說明，功能、技術亮點與啟�
 ## POS-S008 正式環境容器化（2026-12-09）
 
 新增 Node 22／Rust 1.99 多階段建置、非 root 後端與 Caddy 同源入口、一次性 Migration、SQLite volume、正式環境範例與備份維運文件。主機僅發布 loopback 8130，既有 CI 與本機開發設定不變。desktop 16 項測試、兩項規範檢查、entrypoint shell 語法與 git diff --check 通過；Docker／Cargo、框架設定相容性及 HTTPS Cookie、容器／備份還原尚待 Claude 沙箱外驗證，未部署。詳見 [POS-S008 交接](ai/POS-S008.md)及[容器部署文件](deployment/docker.md)。未提交；Portal 全域索引在可寫範圍外，交由派工者同步。
+
+## POS-S009 README 新手友善版（2026-12-11）
+
+README 改為「使用說明（新手友善版）」，所有指令、埠號、路由、畫面訊息與成功訊息已對照目前程式及框架原始碼；保留畫面截圖，並寫入 POS-S008 容器設定現況（本機實測、未正式部署）。改寫前 README 全文附於[開發紀錄](development-log.md)。兩項規範檢查、前端 16 項測試（安裝依賴後）、前端建置、連結檢查與 git diff --check 通過；Cargo 不在環境中，Rust 檢查與實際啟動未執行。未提交或推送，待本人審查。詳見 [POS-S009 交接](ai/POS-S009.md)。
