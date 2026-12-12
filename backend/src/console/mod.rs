@@ -1,4 +1,5 @@
 pub mod create_user;
+pub mod demo_reset;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};

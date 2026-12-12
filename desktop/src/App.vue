@@ -2,6 +2,23 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { sessionRequest, type Cashier } from "./session";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
+import { loadDemo, type Demo } from "./demo";
+const demo = ref<Demo | null>(null);
+const previousSession = ref(false);
+try { previousSession.value = sessionStorage.getItem("pocketpos-pending-session") === "true"; } catch {}
+function rememberSession(value: boolean) {
+  previousSession.value = value;
+  try {
+    if (value) sessionStorage.setItem("pocketpos-pending-session", "true");
+    else sessionStorage.removeItem("pocketpos-pending-session");
+  } catch {}
+}
+const copyStatus = ref("");
+async function copyDemoPassword() {
+  if (!demo.value?.password) return;
+  try { await navigator.clipboard.writeText(demo.value.password); copyStatus.value = "密碼已複製。"; }
+  catch { copyStatus.value = "無法複製，請點選角色帶入帳密。"; }
+}
 const account = ref(""), password = ref(""), loginError = ref("");
 async function login() {
   if (loginBusy.value) return;
@@ -9,6 +26,7 @@ async function login() {
   try {
     await sessionRequest("/pos-session");
     user.value = (await sessionRequest("/pos-session", "POST", { email: account.value.trim().toLowerCase(), password: password.value })).user;
+    rememberSession(true);
     history.replaceState(null, "", "/"); await load();
   } catch (cause) { loginError.value = cause instanceof Error ? cause.message : "登入失敗。"; }
   finally { password.value = ""; loginBusy.value = false; }
@@ -17,8 +35,8 @@ async function logout() {
   loginError.value = ""; error.value = ""; notice.value = "";
   billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
   history.replaceState(null, "", "/login");
-  try { await sessionRequest("/pos-session", "DELETE"); }
-  catch { loginError.value = "已本機鎖定；後端登出未完成，請恢復連線後按「撤銷後端登入」。"; }
+  try { await sessionRequest("/pos-session", "DELETE"); rememberSession(false); }
+  catch { loginError.value = "已本機鎖定；後端登出未完成，請恢復連線後按「清除上次登入狀態」。"; }
 }
 async function authorizeManager() {
   if (user.value?.role !== "manager") throw new Error("權限不足，僅店長可操作。");
@@ -157,25 +175,39 @@ async function restore(event: Event) {
   finally { busy.value = false; input.value = ""; }
 }
 onMounted(async () => {
-  try { user.value = (await sessionRequest("/pos-session")).user; if (user.value) await load(); }
+  void loadDemo().then(value => { demo.value = value; });
+  try { user.value = (await sessionRequest("/pos-session")).user; if (user.value) { rememberSession(true); await load(); } }
   catch { loginError.value = "請先啟動本機後端以驗證登入。"; }
   finally { checking.value = false; if (!user.value) history.replaceState(null, "", "/login"); }
 });
 </script>
 <template>
+  <p v-if="demo" class="demo-banner" role="status">這是示範環境，資料每 {{ demo.reset_minutes }} 分鐘重置；請勿輸入真實資料。</p>
   <main v-if="checking" class="login"><p role="status">正在驗證登入…</p></main>
   <main v-else-if="!user" class="login">
     <section class="login-card">
       <div class="brand"><b class="brand-mark">P</b><span>PocketPOS</span></div>
       <h1>收銀員登入</h1><p>開班前請連線，使用已建立的帳號登入。</p>
       <p v-if="loginError" role="alert" class="error">{{ loginError }}</p>
+      <section v-if="demo" aria-label="示範帳號">
+        <p>選擇角色即可帶入帳密。交易保存在目前瀏覽器。</p>
+        <button v-for="item in demo.accounts" :key="item.email" type="button" class="text-button" :disabled="!demo.password" @click="account = item.email; password = demo.password ?? ''">
+          {{ item.label }}：{{ item.role === 'manager' ? '收銀、交易紀錄、備份與還原' : '收銀與交易紀錄' }}
+        </button>
+        <button v-if="demo.password" type="button" class="text-button" @click="copyDemoPassword">複製密碼</button>
+        <p v-else role="status">示範帳密尚未設定完成。</p>
+        <p role="status">{{ copyStatus }}</p>
+      </section>
       <form @submit.prevent="login">
         <label for="account">帳號</label><input id="account" v-model="account" required autocomplete="username" />
         <label for="password">密碼</label><input id="password" v-model="password" type="password" required autocomplete="current-password" />
         <button class="primary" :disabled="loginBusy">{{ loginBusy ? '登入中…' : '登入' }}</button>
       </form>
-      <button class="text-button" aria-describedby="revoke-help" @click="logout">撤銷後端登入</button>
-      <small id="revoke-help">離線登出後恢復連線時使用。</small>
+      <details v-if="previousSession">
+        <summary>登入遇到問題</summary>
+        <p id="revoke-help">離線登出後，恢復連線時可清除上次登入狀態。完成後會撤銷後端工作階段，需要重新登入；本機交易仍會保留。</p>
+        <button class="text-button" aria-describedby="revoke-help" @click="logout">清除上次登入狀態</button>
+      </details>
       <button class="login-theme" aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme">{{ theme === 'dark' ? '☀' : '☾' }}</button>
     </section>
   </main>

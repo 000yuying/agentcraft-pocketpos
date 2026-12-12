@@ -370,3 +370,12 @@ strong,b {
   .close-bill { display:block; align-self:flex-end; flex-shrink:0; }
   .receipt .row { align-items:flex-start; flex-direction:column; }
 }
+
+.demo-banner {
+  margin:0;
+  padding:var(--ac-s2) var(--ac-s4);
+  background:var(--ac-bg);
+  color:var(--ac-text);
+  border-bottom:var(--ac-line) solid var(--ac-border);
+  text-align:center;
+}
