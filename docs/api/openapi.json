@@ -280,6 +280,81 @@
           }
         }
       }
+    },
+    "/api/demo": {
+      "get": {
+        "summary": "取得公開示範帳號資訊",
+        "description": "只在主機開啟示範模式（POCKETPOS_DEMO_MODE=true）且示範密碼合格時回應；其他情況一律 404，前端改顯示一般登入畫面。回應不可快取。",
+        "responses": {
+          "200": {
+            "description": "示範資訊",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reset_minutes",
+                    "accounts",
+                    "password"
+                  ],
+                  "properties": {
+                    "reset_minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "資料重置間隔（分鐘），僅供顯示"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "email",
+                          "role",
+                          "label"
+                        ],
+                        "properties": {
+                          "email": {
+                            "type": "string",
+                            "example": "manager@test.com"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "manager",
+                              "cashier"
+                            ]
+                          },
+                          "label": {
+                            "type": "string",
+                            "example": "店長"
+                          }
+                        }
+                      }
+                    },
+                    "password": {
+                      "type": "string",
+                      "description": "兩個示範帳號共用的密碼"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "未開啟示範模式"
+          }
+        }
+      }
     }
   },
   "components": {

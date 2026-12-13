@@ -1,12 +1,18 @@
 name: 建置映像
 # PR 時只建置；合併到 develop／main 後建置並推到 GHCR（私人），標籤為 Git 短 SHA 與分支名稱。
-# 目前只建置、不部署；上線到示範站時再加入手動觸發的部署，做法見 Infrastructure 的 docs/deployment/cicd.md。
+# 部署由人手動觸發（Run workflow 選 dev／prod），做法見 Infrastructure 的 docs/deployment/cicd.md。
 on:
   push:
     branches: [develop, main]
   # PR 只建置、不推送，提早發現 Dockerfile 問題
   pull_request:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 部署目標（none 只建置）
+        type: choice
+        options: [none, dev, prod]
+        default: none
 permissions:
   contents: read
 concurrency:
@@ -15,6 +21,8 @@ concurrency:
 jobs:
   image:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     permissions:
       contents: read
       packages: write
@@ -54,3 +62,41 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/agentcraft-pocketpos-web:${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    needs: image
+    if: github.event_name == 'workflow_dispatch' && inputs.target != 'none'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARED_VERSION: 2026.12.0
+    steps:
+      - name: 檢查分支與目標
+        run: |
+          case "${{ inputs.target }}:${{ github.ref }}" in
+            dev:refs/heads/develop|prod:refs/heads/main) echo "部署 ${{ inputs.target }}";;
+            *) echo "dev 只能從 develop 部署、prod 只能從 main 部署" >&2; exit 1;;
+          esac
+      - name: 安裝 cloudflared
+        run: |
+          curl -fsSL -o cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64.deb"
+          sudo dpkg -i cloudflared.deb
+      - name: 準備 SSH 金鑰與主機指紋
+        env:
+          SSH_KEY: ${{ inputs.target == 'prod' && secrets.PROD_SSH_KEY || secrets.DEV_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ inputs.target == 'prod' && secrets.PROD_SSH_KNOWN_HOSTS || secrets.DEV_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # 主機端只允許「<產品> <SHA>」這一種指令，見 Infrastructure 的 deploy/server/ci/agentcraft-deploy.sh
+      - name: 部署到 ${{ inputs.target }}
+        env:
+          SSH_HOST: ${{ inputs.target == 'prod' && secrets.PROD_SSH_HOST || secrets.DEV_SSH_HOST }}
+          CF_ACCESS_CLIENT_ID: ${{ inputs.target == 'prod' && secrets.PROD_CF_ACCESS_CLIENT_ID || secrets.DEV_CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ inputs.target == 'prod' && secrets.PROD_CF_ACCESS_CLIENT_SECRET || secrets.DEV_CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ProxyCommand="cloudflared access ssh --hostname %h --service-token-id $CF_ACCESS_CLIENT_ID --service-token-secret $CF_ACCESS_CLIENT_SECRET" \
+            "ci@$SSH_HOST" "pocketpos ${{ needs.image.outputs.tag }}"
+      - if: always()
+        run: rm -f ~/.ssh/deploy

@@ -27,7 +27,11 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let proxies = config.section::<crate::config::demo::Demo>().proxies();
+            if let Err(error) = middleware.try_trust_proxies(&proxies) {
+                tracing::warn!("TRUSTED_PROXIES 格式錯誤，不信任任何代理：{error}");
+            }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
