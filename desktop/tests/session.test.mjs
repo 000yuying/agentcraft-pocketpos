@@ -22,7 +22,7 @@ test("登入傳送同源 Cookie 及每次讀取的新 CSRF，不保存密碼", a
   } finally { globalThis.fetch = oldFetch; delete globalThis.document; }
 });
 
-for (const [status, message] of [[401, /無法完成驗證/], [422, /無法完成驗證/], [403, /權限不足/], [429, /稍後再試/]]) {
+for (const [status, message] of [[401, /重新登入/], [419, /已過期/], [422, /輸入格式/], [502, /本機服務/], [403, /權限不足/], [429, /稍後再試/]]) {
   test(`驗證錯誤 ${status} 轉為可顯示訊息`, async () => {
     const oldFetch = globalThis.fetch;
     globalThis.document = { cookie: "" };
