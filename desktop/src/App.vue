@@ -33,7 +33,7 @@ async function login() {
 }
 async function logout() {
   loginError.value = ""; error.value = ""; notice.value = "";
-  billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
+  lastReceipt.value = null; paymentMethod.value = "cash"; billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
   history.replaceState(null, "", "/login");
   try { await sessionRequest("/pos-session", "DELETE"); rememberSession(false); }
   catch { loginError.value = "已本機鎖定；後端登出未完成，請恢復連線後按「清除上次登入狀態」。"; }
@@ -71,25 +71,28 @@ function billKeys(event: KeyboardEvent) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   }
 }
+import { keypadInput, changeState, availableMethod, paymentOptions, type PaymentMethod } from "./payment";
+const paymentMethod = ref<PaymentMethod>("cash");
+const lastReceipt = ref<Receipt | null>(null);
+const methods = computed(() => paymentOptions(online.value));
+const change = computed(() => changeState(total.value, paid.value, paymentMethod.value));
+const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "⌫"];
+const quantity = (id: string) => cart.value.find(line => line.id === id)?.quantity ?? 0;
 const page = ref("checkout"), search = ref(""), category = ref("全部");
 const online = ref(navigator.onLine);
-const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const theme = ref("light");
-let manualTheme = false;
-try { const saved = localStorage.getItem("pocketpos-theme"); manualTheme = saved === "dark" || saved === "light"; theme.value = manualTheme ? saved! : systemTheme.matches ? "dark" : "light"; } catch { theme.value = systemTheme.matches ? "dark" : "light"; }
+try { theme.value = localStorage.getItem("pocketpos-theme") === "dark" ? "dark" : "light"; } catch {}
 document.documentElement.dataset.theme = theme.value;
 function toggleTheme() {
-  manualTheme = true; theme.value = theme.value === "dark" ? "light" : "dark";
+  theme.value = theme.value === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = theme.value;
   try { localStorage.setItem("pocketpos-theme", theme.value); } catch { /* 儲存不可用時仍可切換。 */ }
 }
-function followTheme() { if (!manualTheme) { theme.value = systemTheme.matches ? "dark" : "light"; document.documentElement.dataset.theme = theme.value; } }
-function updateOnline() { online.value = navigator.onLine; }
+function updateOnline() { online.value = navigator.onLine; paymentMethod.value = availableMethod(paymentMethod.value, online.value); }
 window.addEventListener("online", updateOnline); window.addEventListener("offline", updateOnline);
-systemTheme.addEventListener("change", followTheme);
-onUnmounted(() => { window.removeEventListener("online", updateOnline); window.removeEventListener("offline", updateOnline); systemTheme.removeEventListener("change", followTheme); });
+
+onUnmounted(() => { window.removeEventListener("online", updateOnline); window.removeEventListener("offline", updateOnline); });
 const filteredProducts = computed(() => products.filter(product => (category.value === "全部" || product.category === category.value) && product.name.includes(search.value.trim())));
-const changePreview = computed(() => /^\d+$/.test(paid.value) && Number.isSafeInteger(Number(paid.value)) && Number(paid.value) >= total.value ? money(Number(paid.value) - total.value) : "待輸入足額現金");
 const cart = ref<CartLine[]>([]),
   paid = ref(""),
   receipts = ref<Receipt[]>([]),
@@ -107,7 +110,7 @@ const money = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 function add(product: Product) {
-  notice.value = "";
+  notice.value = ""; lastReceipt.value = null;
   const line = cart.value.find((item) => item.id === product.id);
   if (line) {
     if (line.quantity < 99) line.quantity++;
@@ -123,7 +126,7 @@ async function load() {
   }
 }
 async function checkout() {
-  if (!user.value || busy.value || !ready.value) return;
+  if (!user.value || busy.value || !ready.value || paymentMethod.value !== "cash") return;
   busy.value = true;
   error.value = "";
   notice.value = "";
@@ -137,6 +140,7 @@ async function checkout() {
     );
     await saveReceipt(receipt);
     receipts.value.unshift(receipt);
+    lastReceipt.value = receipt;
     cart.value = [];
     paid.value = "";
     closeBill();
@@ -182,11 +186,11 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <p v-if="demo" class="demo-banner" role="status">這是示範環境，資料每 {{ demo.reset_minutes }} 分鐘重置；請勿輸入真實資料。</p>
-  <main v-if="checking" class="login"><p role="status">正在驗證登入…</p></main>
+  <p v-if="demo" class="demo-banner" aria-live="polite">這是示範環境，資料每 {{ demo.reset_minutes }} 分鐘重置；請勿輸入真實資料。</p>
+  <main v-if="checking" class="login"><p aria-live="polite">正在驗證登入…</p></main>
   <main v-else-if="!user" class="login">
     <section class="login-card">
-      <div class="brand"><b class="brand-mark">P</b><span>PocketPOS</span></div>
+      <div class="brand"><svg class="logo" width="44" height="44" viewBox="0 0 48 48" role="img" aria-label="PocketPOS"><rect x="5" y="17" width="38" height="26" rx="9" fill="var(--ac-primary)"/><circle cx="24" cy="15" r="10" fill="var(--ac-logo-coin)"/><path d="M14.2 17a10 10 0 0 0 19.6 0z" fill="var(--ac-logo-coin-shade)"/></svg><span class="wordmark" aria-hidden="true">pocket<b>pos</b></span></div>
       <h1>收銀員登入</h1><p>開班前請連線，使用已建立的帳號登入。</p>
       <p v-if="loginError" role="alert" class="error">{{ loginError }}</p>
       <section v-if="demo" aria-label="示範帳號">
@@ -195,8 +199,8 @@ onMounted(async () => {
           {{ item.label }}：{{ item.role === 'manager' ? '收銀、交易紀錄、備份與還原' : '收銀與交易紀錄' }}
         </button>
         <button v-if="demo.password" type="button" class="text-button" @click="copyDemoPassword">複製密碼</button>
-        <p v-else role="status">示範帳密尚未設定完成。</p>
-        <p role="status">{{ copyStatus }}</p>
+        <p v-else aria-live="polite">示範帳密尚未設定完成。</p>
+        <p aria-live="polite">{{ copyStatus }}</p>
       </section>
       <form @submit.prevent="login">
         <label for="account">帳號</label><input id="account" v-model="account" required autocomplete="username" />
@@ -213,27 +217,29 @@ onMounted(async () => {
   </main>
   <div v-else class="workspace">
     <nav :inert="mobile && billOpen" class="rail" aria-label="主要導覽">
-      <div class="brand rail-brand" aria-label="PocketPOS"><b class="brand-mark">P</b><span>PocketPOS</span></div>
-      <button :aria-current="page === 'checkout' ? 'page' : undefined" @click="page = 'checkout'"><span aria-hidden="true">▦</span>收銀</button>
-      <button :aria-current="page === 'history' ? 'page' : undefined" @click="page = 'history'"><span aria-hidden="true">▤</span>交易紀錄</button>
-      <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><span aria-hidden="true">⇩</span>備份還原</button>
-      <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><span aria-hidden="true">⇥</span>登出</button>
+      <div class="brand rail-brand" aria-label="PocketPOS"><svg class="logo" width="44" height="44" viewBox="0 0 48 48" role="img" aria-label="PocketPOS"><rect x="5" y="17" width="38" height="26" rx="9" fill="var(--ac-primary)"/><circle cx="24" cy="15" r="10" fill="var(--ac-logo-coin)"/><path d="M14.2 17a10 10 0 0 0 19.6 0z" fill="var(--ac-logo-coin-shade)"/></svg></div>
+      <button :aria-current="page === 'checkout' ? 'page' : undefined" @click="page = 'checkout'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>收銀</button>
+      <button :aria-current="page === 'history' ? 'page' : undefined" @click="page = 'history'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></svg>交易紀錄</button>
+      <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v11h14V9M10 13h4"/></svg>備份還原</button>
+      <span class="role-badge">{{ user.role === "manager" ? "店長" : "收銀員" }}</span>
+      <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 4H4v16h5M9 12h12m-5-5 5 5-5 5"/></svg>登出</button>
     </nav>
     <main class="content" :inert="mobile && billOpen">
       <header class="topbar">
         <h1>{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : '備份還原' }}</h1>
-        <label v-if="page === 'checkout'" class="search">搜尋商品<input v-model="search" type="search" placeholder="輸入商品名稱" /></label>
-        <span class="connection" :class="online ? 'connected' : 'offline'">{{ online ? '● 連線中' : '○ 離線中' }}</span>
+        <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 13a10 10 0 0 1 14 0M9 17a5 5 0 0 1 6 0M2 9a15 15 0 0 1 20 0M12 21h.01"/><path v-if="!online" d="m3 3 18 18"/></svg>{{ online ? '已連線' : '離線中' }}</span>
+        <span class="network-note">{{ online ? '交易保存在此裝置，尚未同步正式後端' : '只能收現金，交易保存在此裝置' }}</span>
+        <label v-if="page === 'checkout'" class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg><input v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
         <span class="user">{{ user.name }}<small>{{ user.role === 'manager' ? '店長' : '收銀員' }}</small></span>
         <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme">{{ theme === 'dark' ? '☀' : '☾' }}</button>
       </header>
       <p v-if="error && !billOpen" role="alert" class="error">{{ error }} <button v-if="!ready" @click="load">重試本機儲存</button></p>
       <p v-if="notice" role="status" class="success">{{ notice }}</p>
       <template v-if="page === 'checkout'">
-        <div class="categories" aria-label="商品分類"><button v-for="item in categories" :key="item" :aria-pressed="category === item" @click="category = item">{{ item }}</button></div>
+        <div class="categories" aria-label="商品分類"><button v-for="item in categories" :key="item" :aria-pressed="category === item" @click="category = item">{{ item }} <span>{{ item === "全部" ? products.length : products.filter(p => p.category === item).length }}</span></button></div>
         <div class="catalog-scroll"><section class="products" aria-label="商品">
-          <button v-for="product in filteredProducts" :key="product.id" class="product" :disabled="busy" @click="add(product)">
-            <span class="photo"><img :src="productPhoto(product.id)" alt="" width="480" height="480" loading="lazy" decoding="async" /></span><strong>{{ product.name }}</strong><span class="price">{{ money(product.price) }}</span>
+          <button v-for="product in filteredProducts" :key="product.id" :class="['product', { added: quantity(product.id) > 0 }]" :aria-label="`${product.name}，${money(product.price)}${quantity(product.id) ? `，已加入 ${quantity(product.id)} 份` : ''}`" :disabled="busy" @click="add(product)">
+            <span class="photo"><img :src="productPhoto(product.id)" alt="" width="480" height="480" loading="lazy" decoding="async" /></span><span class="product-info"><strong>{{ product.name }}</strong><span class="price">{{ money(product.price) }}</span></span><span v-if="quantity(product.id)" class="quantity-badge" aria-hidden="true">{{ quantity(product.id) }}</span>
           </button>
         </section>
         <div v-if="!filteredProducts.length" class="empty"><h2>找不到商品</h2><p>請換個關鍵字，或查看全部分類。</p><button @click="search = ''; category = '全部'">查看全部商品</button></div></div>
@@ -254,18 +260,24 @@ onMounted(async () => {
         <p>最多 5 MiB、10,000 筆。匯出及還原均不代表正式後端已收件。</p>
         <button :disabled="busy || !ready || !receipts.length" @click="backup">下載交易備份</button>
         <label for="restore">還原交易備份（最多 5 MiB）</label><input id="restore" type="file" accept="application/json,.json" :disabled="busy || !ready" @change="restore" />
-        <p v-if="busy" role="status">正在還原交易，請稍候…</p>
+        <p v-if="busy" aria-live="polite">正在還原交易，請稍候…</p>
       </section>
       <details class="about"><summary>關於此示範</summary><p>PocketPOS 本機收銀驗證版。交易僅存在此瀏覽器，尚未同步正式後端。不處理真實金流或發票；原生封裝、離線冷啟動與退款待驗證。</p></details>
     </main>
     <div v-if="mobile && billOpen" class="bill-backdrop" @click="closeBill"></div>
-    <div v-if="page === 'checkout'" class="bill-summary" :inert="billOpen"><span v-if="cart.length">{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件 · <strong>合計 {{ money(total) }}</strong></span><span v-else>尚未加入商品</span><button ref="billTrigger" class="primary" :disabled="!cart.length" @click="openBill">查看帳單</button></div>
+    <div v-if="page === 'checkout'" class="bill-summary" :inert="billOpen"><span v-if="cart.length">{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件 · <strong>合計 {{ money(total) }}</strong></span><span v-else>{{ lastReceipt ? `上一筆找零 ${money(lastReceipt.change)}` : "尚未加入商品" }}</span><button ref="billTrigger" class="primary" :disabled="!cart.length && !lastReceipt" @click="openBill">{{ !cart.length && lastReceipt ? "查看收據" : "查看帳單" }}</button></div>
     <aside ref="billPanel" :class="{ 'is-open': billOpen }" :role="mobile ? 'dialog' : undefined" :aria-modal="mobile && billOpen ? true : undefined" @keydown="billKeys" v-if="page === 'checkout'" class="bill" aria-labelledby="bill-title">
       <button class="close-bill" @click="closeBill">關閉帳單</button>
       <div class="row"><h2 id="bill-title">本筆帳單</h2><span>{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件</span></div>
-      <div class="cart-scroll"><p v-if="!cart.length" class="empty">帳單還是空的<br />點選左方商品開始結帳。</p>
+      <div class="cart-scroll"><section v-if="!cart.length && lastReceipt" class="receipt-preview" aria-labelledby="preview-title">
+        <div class="row"><h3 id="preview-title">收據預覽</h3><span class="wordmark">pocket<b>pos</b></span></div>
+        <p>{{ new Date(lastReceipt.createdAt).toLocaleString('zh-TW') }}<br /><span :title="lastReceipt.id">交易編號 {{ lastReceipt.id.slice(0, 8) }}</span></p>
+        <p v-for="line in lastReceipt.lines" :key="line.id" class="row"><span>{{ line.name }} × {{ line.quantity }}</span><strong>{{ money(line.price * line.quantity) }}</strong></p>
+        <p class="row"><span>合計</span><strong>{{ money(lastReceipt.total) }}</strong></p><p class="row"><span>實收</span><strong>{{ money(lastReceipt.paid) }}</strong></p><p class="row"><span>找零</span><strong>{{ money(lastReceipt.change) }}</strong></p>
+        <p><small>僅本機保存，未連接收據印表機</small></p><button @click="lastReceipt = null">開始下一筆</button>
+      </section><p v-else-if="!cart.length" class="empty">帳單還是空的，點左邊的商品加入帳單。</p>
       <ul class="cart"><li v-for="line in cart" :key="line.id">
-        <div class="row"><strong>{{ line.name }}</strong><strong>{{ money(line.price * line.quantity) }}</strong></div>
+        <div class="row"><img class="cart-photo" :src="productPhoto(line.id)" alt="" /><strong>{{ line.name }}</strong><strong>{{ money(line.price * line.quantity) }}</strong></div>
         <div class="row"><small>{{ money(line.price) }}／份</small><div class="actions">
           <button :disabled="busy" :aria-label="`減少${line.name}`" @click="line.quantity > 1 ? line.quantity-- : cart.splice(cart.indexOf(line), 1)">−</button><span>{{ line.quantity }}</span>
           <button :disabled="busy || line.quantity >= 99" :aria-label="`增加${line.name}`" @click="line.quantity++">＋</button>
@@ -273,11 +285,22 @@ onMounted(async () => {
       </li></ul></div>
       <p v-if="mobile && billOpen && error" role="alert" class="error">{{ error }}</p>
       <div class="payment"><p class="total row"><span>合計</span><strong>{{ money(total) }}</strong></p>
+        <div class="payment-methods" role="group" aria-label="付款方式"><button v-for="method in methods" :key="method.id" type="button" :disabled="busy || method.disabled" :aria-pressed="paymentMethod === method.id" :aria-describedby="method.disabled ? 'offline-help' : undefined" @click="paymentMethod = method.id">{{ method.name }}<small>{{ method.hint }}</small></button></div>
+        <p v-if="!online" id="offline-help" class="payment-help">離線時只能收現金</p>
         <form @submit.prevent="checkout">
-          <label for="paid">現金實收（新臺幣整數）</label><input id="paid" v-model="paid" :disabled="busy" inputmode="numeric" autocomplete="off" placeholder="輸入實收金額" />
-          <div class="quick"><button v-for="amount in [0, 100, 500, 1000]" :key="amount" type="button" :disabled="busy" @click="paid = String(amount || total)">{{ amount ? `$${amount}` : '剛好' }}</button></div>
-          <p class="row change" :class="changePreview === '待輸入足額現金' ? 'pending' : 'sufficient'"><span>找零</span><strong>{{ changePreview === '待輸入足額現金' ? changePreview : `足額 · ${changePreview}` }}</strong></p>
-          <button class="primary" :disabled="busy || !ready || !cart.length">{{ busy ? '儲存交易中…' : `收款 ${money(total)}` }}</button>
+          <template v-if="paymentMethod === 'cash'"><template v-if="cart.length">
+          <div class="paid-field"><label for="paid">現金實收</label><input id="paid" v-model="paid" :disabled="busy" inputmode="numeric" autocomplete="off" placeholder="0" /></div>
+          <div class="quick"><button v-for="amount in [0, 300, 500, 1000]" :key="amount" type="button" :disabled="busy" @click="paid = String(amount || total)">{{ amount ? `$${amount}` : '剛好' }}</button></div>
+          <div class="keypad"><button v-for="key in keys" :key="key" type="button" :aria-label="key === '⌫' ? '刪除一位' : key" :disabled="busy" @click="paid = keypadInput(paid, key)">{{ key }}</button></div>
+          </template></template>
+          <section v-else class="remote-payment">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><template v-if="paymentMethod === 'card'"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></template><template v-else><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6h4M11 18h2"/></template></svg>
+            <h3>{{ paymentMethod === 'card' ? '信用卡收款尚未開放' : '行動支付尚未開放' }}</h3>
+            <p>{{ paymentMethod === 'card' ? '這個版本還沒有串接刷卡機或金流服務，不會收集卡號。請改收現金。' : '這個版本還沒有串接任何行動支付服務。請改收現金。' }}</p>
+            <strong>{{ money(total) }}</strong><button type="button" :disabled="busy" @click="paymentMethod = 'cash'">改收現金</button>
+          </section>
+          <p class="row change" :class="change.tone"><span>{{ change.label }}</span><strong>{{ typeof change.value === 'number' ? money(change.value) : change.value }}</strong></p>
+          <button class="primary collect" :disabled="busy || !ready || !cart.length || paymentMethod !== 'cash'">{{ busy ? '儲存交易中…' : paymentMethod !== 'cash' ? (paymentMethod === 'card' ? '信用卡尚未開放' : '行動支付尚未開放') : !cart.length ? '尚未加入商品' : `收款 ${money(total)}` }}</button>
         </form><small>完成儲存後才清空帳單，收款前請核對金額。</small>
       </div>
     </aside>
