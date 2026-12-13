@@ -6,6 +6,15 @@ export async function sessionRequest(path: string, method = "GET", body?: object
     headers: { Accept: "application/json", "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  if (!response.ok) throw new Error(response.status === 429 ? "嘗試過於頻繁，請稍後再試。" : response.status === 403 ? "權限不足，僅店長可操作。" : "無法完成驗證，請確認帳密及本機後端連線。");
+  if (!response.ok) {
+    const messages: Record<number, string> = {
+      401: method === "POST" ? "登入失敗，請確認帳號與密碼。" : "請重新登入。",
+      403: "權限不足，僅店長可操作。",
+      419: "登入頁已過期，請重新整理後再試。",
+      422: "請確認帳號與密碼的輸入格式。",
+      429: "嘗試過於頻繁，請稍後再試。",
+    };
+    throw new Error(messages[response.status] ?? `本機服務回應異常（HTTP ${response.status}）。`);
+  }
   return response.json();
 }

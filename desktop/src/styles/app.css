@@ -159,7 +159,7 @@ label {
   height:100%;
   object-fit:cover}
 .price {
-  color:var(--ac-primary);
+  color:var(--ac-text);
   font-weight:700}
 .bill {
   position:sticky;
