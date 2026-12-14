@@ -268,7 +268,7 @@ onMounted(async () => {
     <div v-if="page === 'checkout'" class="bill-summary" :inert="billOpen"><span v-if="cart.length">{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件 · <strong>合計 {{ money(total) }}</strong></span><span v-else>{{ lastReceipt ? `上一筆找零 ${money(lastReceipt.change)}` : "尚未加入商品" }}</span><button ref="billTrigger" class="primary" :disabled="!cart.length && !lastReceipt" @click="openBill">{{ !cart.length && lastReceipt ? "查看收據" : "查看帳單" }}</button></div>
     <aside ref="billPanel" :class="{ 'is-open': billOpen }" :role="mobile ? 'dialog' : undefined" :aria-modal="mobile && billOpen ? true : undefined" @keydown="billKeys" v-if="page === 'checkout'" class="bill" aria-labelledby="bill-title">
       <button class="close-bill" @click="closeBill">關閉帳單</button>
-      <div class="row"><h2 id="bill-title">本筆帳單</h2><span>{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件</span></div>
+      <div class="row"><h2 id="bill-title">本筆帳單</h2><span class="bill-count">{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件</span></div>
       <div class="cart-scroll"><section v-if="!cart.length && lastReceipt" class="receipt-preview" aria-labelledby="preview-title">
         <div class="row"><h3 id="preview-title">收據預覽</h3><span class="wordmark">pocket<b>pos</b></span></div>
         <p>{{ new Date(lastReceipt.createdAt).toLocaleString('zh-TW') }}<br /><span :title="lastReceipt.id">交易編號 {{ lastReceipt.id.slice(0, 8) }}</span></p>
@@ -277,11 +277,13 @@ onMounted(async () => {
         <p><small>僅本機保存，未連接收據印表機</small></p><button @click="lastReceipt = null">開始下一筆</button>
       </section><p v-else-if="!cart.length" class="empty">帳單還是空的，點左邊的商品加入帳單。</p>
       <ul class="cart"><li v-for="line in cart" :key="line.id">
-        <div class="row"><img class="cart-photo" :src="productPhoto(line.id)" alt="" /><strong>{{ line.name }}</strong><strong>{{ money(line.price * line.quantity) }}</strong></div>
-        <div class="row"><small>{{ money(line.price) }}／份</small><div class="actions">
+        <img class="cart-photo" :src="productPhoto(line.id)" alt="" />
+        <div class="cart-description"><strong>{{ line.name }}</strong><small>{{ money(line.price) }} / 份</small></div>
+        <div class="actions">
           <button :disabled="busy" :aria-label="`減少${line.name}`" @click="line.quantity > 1 ? line.quantity-- : cart.splice(cart.indexOf(line), 1)">−</button><span>{{ line.quantity }}</span>
           <button :disabled="busy || line.quantity >= 99" :aria-label="`增加${line.name}`" @click="line.quantity++">＋</button>
-        </div></div>
+        </div>
+        <strong class="cart-subtotal">{{ money(line.price * line.quantity) }}</strong>
       </li></ul></div>
       <p v-if="mobile && billOpen && error" role="alert" class="error">{{ error }}</p>
       <div class="payment"><p class="total row"><span>合計</span><strong>{{ money(total) }}</strong></p>
@@ -289,7 +291,7 @@ onMounted(async () => {
         <p v-if="!online" id="offline-help" class="payment-help">離線時只能收現金</p>
         <form @submit.prevent="checkout">
           <template v-if="paymentMethod === 'cash'"><template v-if="cart.length">
-          <div class="paid-field"><label for="paid">現金實收</label><input id="paid" v-model="paid" :disabled="busy" inputmode="numeric" autocomplete="off" placeholder="0" /></div>
+          <div class="paid-field"><label for="paid">現金實收</label><span class="paid-amount"><span aria-hidden="true">$</span><input id="paid" v-model="paid" :disabled="busy" inputmode="numeric" autocomplete="off" placeholder="0" /></span></div>
           <div class="quick"><button v-for="amount in [0, 300, 500, 1000]" :key="amount" type="button" :disabled="busy" @click="paid = String(amount || total)">{{ amount ? `$${amount}` : '剛好' }}</button></div>
           <div class="keypad"><button v-for="key in keys" :key="key" type="button" :aria-label="key === '⌫' ? '刪除一位' : key" :disabled="busy" @click="paid = keypadInput(paid, key)">{{ key }}</button></div>
           </template></template>
