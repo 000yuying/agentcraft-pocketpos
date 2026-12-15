@@ -201,7 +201,7 @@ sh scripts/start-local.sh
 - **示範模式預設關閉**：只有主機的 `deploy/.env` 設定 `POCKETPOS_DEMO_MODE=true` 與至少 12 字元的 `POCKETPOS_DEMO_PASSWORD` 時才會開啟；關閉時 `GET /api/demo` 回 404，登入頁就不顯示示範帳號。`POCKETPOS_DEMO_RESET_MINUTES`（預設 60）只用於畫面顯示。
 - **資料重置**：由主機排程每小時執行 `pocketpos demo:reset`；未開啟示範模式時這個指令會拒絕執行。
 - **真實訪客 IP**：主機前面有 Cloudflare 與 Caddy 兩層轉送，需設定 `TRUSTED_PROXIES` 與 `CADDY_TRUSTED_PROXIES`，登入限流才會以真實訪客 IP 計算，而不是所有人共用同一個代理位址。
-- **部署**：由 GitHub Actions 的「建置映像」workflow（[`release.yml`](.github/workflows/release.yml)）手動觸發：在 Run workflow 選 `target` 為 `dev`，而且只能從 develop 分支執行。workflow 先建置映像推到 GHCR，再透過 Cloudflare Access 的 SSH 連到主機，主機只接受「產品名稱＋版本 SHA」這一種部署指令。合併 PR 不會自動部署。
+- **部署**：由 GitHub Actions 的「建置映像」workflow（[`release.yml`](.github/workflows/release.yml)）在合併到 develop 後自動部署到示範／測試站（dev）；正式站（prod）只能從 main 由本人在 Run workflow 手動觸發，也可手動重新部署 dev。workflow 先建置映像推到 GHCR，再透過 Cloudflare Access 的 SSH 連到主機，主機只接受「產品名稱＋版本 SHA」這一種部署指令。合併到 main 不會自動部署。
 - 主機設定檔、部署腳本與重置排程見 Infrastructure 的部署文件。
 
 ## 五、給開發者：技術組成與設計重點
@@ -217,7 +217,7 @@ sh scripts/start-local.sh
 | 桌面應用程式骨架 | Tauri 2（原生打包待驗證） |
 | 正式環境容器 | Docker 多階段建置、Caddy（轉送網址請求的網頁伺服器） |
 | 測試 | Rust 測試、Node.js 內建測試工具、Playwright（自動操作瀏覽器的測試工具） |
-| 自動檢查與部署 | GitHub Actions：後端測試與建置、前端測試與建置、共用工程規範檢查；`release.yml` 在 PR 時只建置映像，合併到 develop／main 後推到 GHCR，並可手動觸發部署到示範站 |
+| 自動檢查與部署 | GitHub Actions：後端測試與建置、前端測試與建置、共用工程規範檢查；`release.yml` 在 PR 時只建置映像，合併到 develop／main 後推到 GHCR；develop 自動部署到示範站，正式站手動觸發 |
 
 ### 設計重點
 
