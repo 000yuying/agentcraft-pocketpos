@@ -1,0 +1,49 @@
+
+.ac-kit {font:16px/1.6 var(--ac-font);color:var(--ac-text);background:var(--ac-bg);padding:24px;min-width:0}
+.ac-kit *, .ac-dialog * {box-sizing:border-box}
+.ac-kit-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.ac-kit-row {display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}
+.ac-button,.ac-navigation button {font:700 15px var(--ac-font);min-width:44px;min-height:48px;border:1px solid var(--ac-border);border-radius:12px;padding:0 20px;cursor:pointer;color:var(--ac-text);background:var(--ac-surface)}
+.ac-button.primary {background:var(--ac-primary);color:var(--ac-on-primary);border-color:var(--ac-primary)}
+.ac-button.payment {box-shadow:var(--ac-pay-shadow)}
+.ac-button.secondary {padding-inline:18px;font-weight:600}
+.ac-button.icon {width:44px;height:44px;min-height:44px;padding:0;background:transparent;border-color:transparent}
+.ac-button.key {min-height:44px;border-radius:10px;font:18px var(--ac-mono);font-feature-settings:"tnum" 1;background:var(--ac-key);box-shadow:var(--ac-key-shadow)}
+.ac-button:hover:not(:disabled),.ac-navigation button:hover:not(:disabled),.ac-demo-hover:not(:disabled) {filter:brightness(1.05)}
+.ac-button:focus-visible,.ac-field input:focus-visible,.ac-navigation button:focus-visible,.ac-demo-focus {outline:2px solid var(--ac-focus);outline-offset:2px}
+.ac-button:disabled,.ac-navigation button:disabled,.ac-field input:disabled {background:var(--ac-disabled-bg);color:var(--ac-disabled-text);border-color:var(--ac-disabled-bg);cursor:not-allowed;box-shadow:none}
+.ac-field {display:grid;gap:6px;min-width:0}
+.ac-field input {width:100%;min-height:48px;border:1px solid var(--ac-border);border-radius:12px;padding:10px 14px;font:16px var(--ac-font);background:var(--ac-surface);color:var(--ac-text)}
+.ac-field input:hover:not(:disabled) {border-color:var(--ac-border-strong)}
+.ac-field input:focus {border-color:var(--ac-focus-line)}
+.ac-field input[aria-invalid="true"] {border-color:var(--ac-danger)}
+.ac-error {color:var(--ac-danger);margin:0}
+.ac-badge {display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:20px;background:var(--ac-raised);color:var(--ac-text-muted);font-size:13px;font-weight:600}
+.ac-badge.success {background:var(--ac-success-bg);color:var(--ac-success)}
+.ac-badge.warning,.ac-alert.warning {background:var(--ac-warning-bg);color:var(--ac-warning)}
+.ac-badge.danger,.ac-alert.danger {background:var(--ac-danger-bg);color:var(--ac-danger)}
+.ac-alert.info {background:var(--ac-info-bg);color:var(--ac-info)}
+.ac-alert {display:flex;gap:12px;padding:16px;border-radius:12px;margin:12px 0}
+.ac-panel {background:var(--ac-surface);border-radius:16px;box-shadow:var(--ac-shadow-1);padding:20px;min-width:0}
+.ac-navigation {display:flex;gap:4px;background:var(--ac-key);padding:4px;border-radius:10px}
+.ac-navigation button {background:transparent;border:0;min-height:52px;border-radius:10px;font-size:16px;padding:8px}
+.ac-navigation button[aria-current] {background:var(--ac-raised);box-shadow:var(--ac-shadow-1)}
+.ac-navigation.sidebar {width:84px;flex-direction:column;background:var(--ac-surface);align-items:center}
+.ac-navigation.sidebar button {width:64px;min-height:64px;border-radius:14px;font-size:12px;display:grid}
+.ac-navigation.bottom {min-height:78px;padding:6px 8px 18px;background:var(--ac-surface);justify-content:space-around}
+.ac-topbar {min-height:60px;background:var(--ac-surface);padding:0 18px;display:flex;align-items:center;justify-content:space-between}
+.ac-dialog {width:min(720px,100%);max-height:90dvh;border:1px solid var(--ac-border);border-radius:24px;padding:30px 32px;background:var(--ac-surface);color:var(--ac-text);box-shadow:var(--ac-pop);font-family:var(--ac-font)}
+.ac-dialog::backdrop {background:var(--ac-overlay)}
+.ac-dialog header {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.ac-state {text-align:center;padding:24px;overflow-wrap:anywhere}
+.ac-state p {color:var(--ac-text-muted);line-height:1.7}
+.ac-skeleton {height:44px;border-radius:10px;background:var(--ac-key);margin:16px 0}
+@media(max-width:639px){.ac-topbar{min-height:56px}.ac-dialog{border-radius:18px;padding:22px}.ac-kit{padding:12px}}
+
+.ac-demo-focus-field input {border-color:var(--ac-focus-line);outline:2px solid var(--ac-focus);outline-offset:2px}
+.ac-demo-hover input {border-color:var(--ac-border-strong)}
+
+.ac-demo-hover-nav button:not(:disabled) {filter:brightness(1.05)}
+.ac-demo-focus-nav button:first-child {outline:2px solid var(--ac-focus);outline-offset:2px}
+
+.ac-button.key.pin {width:96px;min-height:72px;border-radius:18px;font-size:var(--ac-text-26);font-weight:500}
