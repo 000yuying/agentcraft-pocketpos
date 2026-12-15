@@ -125,3 +125,7 @@ README 的收銀畫面與交易紀錄截圖改用 POS-S014 改版後的介面重
 ## POS-S056 UI 規範與現況盤點（2026-12-15）
 
 AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規範 docs/design/ui-components.md（0.9.0 起）、本專案技術組合（Tailwind＋shadcn-vue／Reka UI、Lucide、自帶 Inter／JetBrains Mono）、過渡規則與重點摘要。新增 [UI 現況盤點](design/ui-inventory.md)：依已含 POS-S055 基礎元件與 `/ui-kit` 的目前程式，核對頁面、自製元件、圖示、字型與設計變數缺口、Tailwind 衝突及六批遷移建議。只改文件，未安裝套件、未改程式；未 commit、push。檢查結果見 [交接](ai/POS-S056.md)。
+
+## POS-S057 develop 自動部署到示範站（2026-12-15）
+
+依本人 2026-12-15 決定「develop 自動部署到測試、main 手動部署到正式」，修改 `.github/workflows/release.yml`：合併到 develop 後建置映像並自動部署到 dev（示範／測試站）；prod 仍只能從 main 由本人手動觸發，「dev 只接受 develop、prod 只接受 main」的檢查保留。README 部署說明同步更新。待審 PR。 詳見 [任務紀錄](ai/POS-S057.md)。
