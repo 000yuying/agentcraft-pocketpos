@@ -65,15 +65,19 @@ jobs:
 
   deploy:
     needs: image
-    if: github.event_name == 'workflow_dispatch' && inputs.target != 'none'
+    # develop 合併後自動部署到 dev；手動觸發時依選擇的目標部署
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target != 'none')
     runs-on: ubuntu-latest
     env:
+      TARGET: ${{ github.event_name == 'push' && 'dev' || inputs.target }}
       CLOUDFLARED_VERSION: 2026.12.0
     steps:
       - name: 檢查分支與目標
         run: |
-          case "${{ inputs.target }}:${{ github.ref }}" in
-            dev:refs/heads/develop|prod:refs/heads/main) echo "部署 ${{ inputs.target }}";;
+          case "${{ env.TARGET }}:${{ github.ref }}" in
+            dev:refs/heads/develop|prod:refs/heads/main) echo "部署 ${{ env.TARGET }}";;
             *) echo "dev 只能從 develop 部署、prod 只能從 main 部署" >&2; exit 1;;
           esac
       - name: 安裝 cloudflared
@@ -82,18 +86,18 @@ jobs:
           sudo dpkg -i cloudflared.deb
       - name: 準備 SSH 金鑰與主機指紋
         env:
-          SSH_KEY: ${{ inputs.target == 'prod' && secrets.PROD_SSH_KEY || secrets.DEV_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ inputs.target == 'prod' && secrets.PROD_SSH_KNOWN_HOSTS || secrets.DEV_SSH_KNOWN_HOSTS }}
+          SSH_KEY: ${{ env.TARGET == 'prod' && secrets.PROD_SSH_KEY || secrets.DEV_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ env.TARGET == 'prod' && secrets.PROD_SSH_KNOWN_HOSTS || secrets.DEV_SSH_KNOWN_HOSTS }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
       # 主機端只允許「<產品> <SHA>」這一種指令，見 Infrastructure 的 deploy/server/ci/agentcraft-deploy.sh
-      - name: 部署到 ${{ inputs.target }}
+      - name: 部署到 ${{ env.TARGET }}
         env:
-          SSH_HOST: ${{ inputs.target == 'prod' && secrets.PROD_SSH_HOST || secrets.DEV_SSH_HOST }}
-          CF_ACCESS_CLIENT_ID: ${{ inputs.target == 'prod' && secrets.PROD_CF_ACCESS_CLIENT_ID || secrets.DEV_CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ inputs.target == 'prod' && secrets.PROD_CF_ACCESS_CLIENT_SECRET || secrets.DEV_CF_ACCESS_CLIENT_SECRET }}
+          SSH_HOST: ${{ env.TARGET == 'prod' && secrets.PROD_SSH_HOST || secrets.DEV_SSH_HOST }}
+          CF_ACCESS_CLIENT_ID: ${{ env.TARGET == 'prod' && secrets.PROD_CF_ACCESS_CLIENT_ID || secrets.DEV_CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ env.TARGET == 'prod' && secrets.PROD_CF_ACCESS_CLIENT_SECRET || secrets.DEV_CF_ACCESS_CLIENT_SECRET }}
         run: |
           ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o ProxyCommand="cloudflared access ssh --hostname %h --service-token-id $CF_ACCESS_CLIENT_ID --service-token-secret $CF_ACCESS_CLIENT_SECRET" \
