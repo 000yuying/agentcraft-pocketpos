@@ -12,3 +12,26 @@ Commit 標題包含實際任務編號；新任務先登記唯一編號。人工�
 執行 node scripts/check-standard.mjs 與 node workspace-packages/engineering-standard/scripts/check.mjs 核對引用；這只驗證規範一致，不代表本專案已通過全部架構或靜態分析。
 
 跨專案任務、里程碑與資料權威依本 Repo 快照 docs/quality/portfolio-management.md；採 L0／L1／L2 閱讀，先取得本次任務所需資訊，不載入整個工作空間。
+
+## UI 元件與圖示規範
+
+依共用工程規範 docs/design/ui-components.md（0.9.0 起；本專案快照同步前以該 Repo 為準）。
+
+本專案採用的技術組合（本人 2026-12-15 指定，為採用方向，實際安裝與遷移狀態見 `docs/design/ui-inventory.md`）：
+
+| 用途 | 技術組合 |
+| --- | --- |
+| 後端 | Rust |
+| 前端／桌面 | Vue 3 + TypeScript + Vite；Tauri（`desktop/`） |
+| 樣式／元件 | Tailwind CSS + shadcn-vue（底層 Reka UI）；主題對應 `--ac-*` |
+| 圖示 | Lucide（`@lucide/vue`） |
+| 字型 | 自帶 Inter、JetBrains Mono（OFL），不連外部字型服務 |
+
+過渡規則：目前尚未安裝上述套件，`desktop/src/components/ui/` 為自製基礎元件，僅作過渡；新增 UI 優先沿用其共用入口，待核准導入後依盤點的遷移順序逐批替換，不在業務頁各自再實作。
+
+重點摘要：
+
+- 圖示全站統一 Lucide；禁止自行繪製 SVG、Emoji 或文字符號模擬圖示（品牌 Logo 例外）。
+- 新增或更換套件前需本人核准（確認相容性、維護狀態、授權與大小）；指定技術方向不等於核准安裝任意版本。
+- 色彩、字級、間距、圓角、互動狀態以 `--ac-*` 為唯一來源。
+- 收銀端以觸控效率為優先，觸控目標至少 44px；後台頁避免滿版卡片、漸層、大圓角與過重陰影。設計畫板「AgentCraft 七個產品設計提案」僅為視覺參考，不得搬用其 HTML。
