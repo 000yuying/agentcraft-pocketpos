@@ -1,0 +1,2 @@
+<script setup lang="ts">defineProps<{tone:'warning'|'danger'|'info'}>();</script>
+<template><div class="ac-alert" :class="tone" :role="tone==='danger' ? 'alert' : 'status'"><span aria-hidden="true">{{ tone==='info' ? 'ⓘ' : '⚠' }}</span><div><slot /></div></div></template>
