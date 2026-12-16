@@ -513,3 +513,8 @@ button:disabled { transform:none; filter:none; border-color:var(--ac-border); }
 }
 
 .demo-banner + .workspace { height:calc(100dvh - 44px); min-height:0; }
+.payment-methods button svg {width:18px;height:18px;vertical-align:middle;margin-right:4px}
+.change span {display:inline-flex;align-items:center;gap:6px}
+.change svg {width:18px;height:18px}
+/* 設計稿以等寬字型呈現編號與金額，確保數字對齊。 */
+.receipt-id,.receipt-preview span[title],.keypad button,.total strong,.cart-subtotal,.change strong,.paid-amount input { font-family:var(--ac-font-mono); font-feature-settings:"tnum" 1; }
