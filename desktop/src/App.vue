@@ -2,6 +2,7 @@
 import { Archive, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { sessionRequest, type Cashier } from "./session";
+import LoginPage from "./components/LoginPage.vue";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
 const demo = ref<Demo | null>(null);
@@ -189,11 +190,8 @@ onMounted(async () => {
 <template>
   <p v-if="demo" class="demo-banner" aria-live="polite">這是示範環境，資料每 {{ demo.reset_minutes }} 分鐘重置；請勿輸入真實資料。</p>
   <main v-if="checking" class="login"><p aria-live="polite">正在驗證登入…</p></main>
-  <main v-else-if="!user" class="login">
-    <section class="login-card">
-      <div class="brand"><svg class="logo" width="44" height="44" viewBox="0 0 48 48" role="img" aria-label="PocketPOS"><rect x="5" y="17" width="38" height="26" rx="9" fill="var(--ac-primary)"/><circle cx="24" cy="15" r="10" fill="var(--ac-logo-coin)"/><path d="M14.2 17a10 10 0 0 0 19.6 0z" fill="var(--ac-logo-coin-shade)"/></svg><span class="wordmark" aria-hidden="true">pocket<b>pos</b></span></div>
-      <h1>收銀員登入</h1><p>開班前請連線，使用已建立的帳號登入。</p>
-      <p v-if="loginError" role="alert" class="error">{{ loginError }}</p>
+  <LoginPage v-else-if="!user" :dark="theme === 'dark'" :error="loginError" @theme="toggleTheme" @clear-password="password = ''">
+      <p>開班前請連線，使用已建立的帳號登入。</p>
       <section v-if="demo" aria-label="示範帳號">
         <p>選擇角色即可帶入帳密。交易保存在目前瀏覽器。</p>
         <button v-for="item in demo.accounts" :key="item.email" type="button" class="text-button" :disabled="!demo.password" @click="account = item.email; password = demo.password ?? ''">
@@ -213,9 +211,7 @@ onMounted(async () => {
         <p id="revoke-help">離線登出後，恢復連線時可清除上次登入狀態。完成後會撤銷後端工作階段，需要重新登入；本機交易仍會保留。</p>
         <button class="text-button" aria-describedby="revoke-help" @click="logout">清除上次登入狀態</button>
       </details>
-      <button class="login-theme" aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme"><component :is="theme==='dark' ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
-    </section>
-  </main>
+  </LoginPage>
   <div v-else class="workspace">
     <nav :inert="mobile && billOpen" class="rail" aria-label="主要導覽">
       <div class="brand rail-brand" aria-label="PocketPOS"><svg class="logo" width="44" height="44" viewBox="0 0 48 48" role="img" aria-label="PocketPOS"><rect x="5" y="17" width="38" height="26" rx="9" fill="var(--ac-primary)"/><circle cx="24" cy="15" r="10" fill="var(--ac-logo-coin)"/><path d="M14.2 17a10 10 0 0 0 19.6 0z" fill="var(--ac-logo-coin-shade)"/></svg></div>
