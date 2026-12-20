@@ -16,9 +16,9 @@ test('鍵盤附加數字、00、去前導零、最多六位與刪除', () => {
 test('找零涵蓋空帳單、未輸入、足額、剛好及不足', () => {
   assert.deepEqual(changeState(0, '500', 'cash'), { label: '找零', value: '—', tone: 'pending' });
   assert.equal(changeState(80, '', 'cash').value, '待輸入實收');
-  assert.deepEqual(changeState(80, '500', 'cash'), { label: '✓ 找零', value: 420, tone: 'sufficient' });
+  assert.deepEqual(changeState(80, '500', 'cash'), { label: '找零', value: 420, tone: 'sufficient' });
   assert.equal(changeState(80, '80', 'cash').value, 0);
-  assert.deepEqual(changeState(80, '50', 'cash'), { label: '✕ 還差', value: 30, tone: 'insufficient' });
+  assert.deepEqual(changeState(80, '50', 'cash'), { label: '還差', value: 30, tone: 'insufficient' });
   assert.equal(changeState(80, '0', 'cash').value, 80);
 });
 

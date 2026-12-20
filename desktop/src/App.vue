@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Archive, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { sessionRequest, type Cashier } from "./session";
 import LoginPage from "./components/LoginPage.vue";
@@ -61,7 +62,7 @@ function resizeBill() { mobile.value = mobileQuery.matches; if (!mobile.value) b
 mobileQuery.addEventListener("change", resizeBill);
 onUnmounted(() => mobileQuery.removeEventListener("change", resizeBill));
 async function openBill() { billOpen.value = true; await nextTick(); billPanel.value?.querySelector<HTMLButtonElement>(".close-bill")?.focus(); }
-function closeBill() { billOpen.value = false; billTrigger.value?.focus(); }
+async function closeBill() { billOpen.value = false; await nextTick(); billTrigger.value?.focus(); }
 function billKeys(event: KeyboardEvent) {
   if (!mobile.value || !billOpen.value) return;
   if (event.key === "Escape") { event.preventDefault(); closeBill(); }
@@ -214,20 +215,20 @@ onMounted(async () => {
   <div v-else class="workspace">
     <nav :inert="mobile && billOpen" class="rail" aria-label="主要導覽">
       <div class="brand rail-brand" aria-label="PocketPOS"><svg class="logo" width="44" height="44" viewBox="0 0 48 48" role="img" aria-label="PocketPOS"><rect x="5" y="17" width="38" height="26" rx="9" fill="var(--ac-primary)"/><circle cx="24" cy="15" r="10" fill="var(--ac-logo-coin)"/><path d="M14.2 17a10 10 0 0 0 19.6 0z" fill="var(--ac-logo-coin-shade)"/></svg></div>
-      <button :aria-current="page === 'checkout' ? 'page' : undefined" @click="page = 'checkout'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>收銀</button>
-      <button :aria-current="page === 'history' ? 'page' : undefined" @click="page = 'history'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></svg>交易紀錄</button>
-      <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v11h14V9M10 13h4"/></svg>備份還原</button>
+      <button :aria-current="page === 'checkout' ? 'page' : undefined" @click="page = 'checkout'"><LayoutGrid :stroke-width="1.8" aria-hidden="true" :size="22"/>收銀</button>
+      <button :aria-current="page === 'history' ? 'page' : undefined" @click="page = 'history'"><ReceiptText :stroke-width="1.8" aria-hidden="true" :size="22"/>交易紀錄</button>
+      <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><Archive :stroke-width="1.8" aria-hidden="true" :size="22"/>備份還原</button>
       <span class="role-badge">{{ user.role === "manager" ? "店長" : "收銀員" }}</span>
-      <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 4H4v16h5M9 12h12m-5-5 5 5-5 5"/></svg>登出</button>
+      <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><LogOut :stroke-width="1.8" aria-hidden="true" :size="22"/>登出</button>
     </nav>
     <main class="content" :inert="mobile && billOpen">
       <header class="topbar">
         <h1>{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : '備份還原' }}</h1>
-        <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 13a10 10 0 0 1 14 0M9 17a5 5 0 0 1 6 0M2 9a15 15 0 0 1 20 0M12 21h.01"/><path v-if="!online" d="m3 3 18 18"/></svg>{{ online ? '已連線' : '離線中' }}</span>
+        <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><component :is="online ? Wifi : WifiOff" :size="16" :stroke-width="1.8" aria-hidden="true" />{{ online ? '已連線' : '離線中' }}</span>
         <span class="network-note">{{ online ? '交易保存在此裝置，尚未同步正式後端' : '只能收現金，交易保存在此裝置' }}</span>
-        <label v-if="page === 'checkout'" class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg><input v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
+        <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
         <span class="user">{{ user.name }}<small>{{ user.role === 'manager' ? '店長' : '收銀員' }}</small></span>
-        <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme">{{ theme === 'dark' ? '☀' : '☾' }}</button>
+        <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme"><component :is="theme==='dark' ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
       </header>
       <p v-if="error && !billOpen" role="alert" class="error">{{ error }} <button v-if="!ready" @click="load">重試本機儲存</button></p>
       <p v-if="notice" role="status" class="success">{{ notice }}</p>
@@ -276,28 +277,28 @@ onMounted(async () => {
         <img class="cart-photo" :src="productPhoto(line.id)" alt="" />
         <div class="cart-description"><strong>{{ line.name }}</strong><small>{{ money(line.price) }} / 份</small></div>
         <div class="actions">
-          <button :disabled="busy" :aria-label="`減少${line.name}`" @click="line.quantity > 1 ? line.quantity-- : cart.splice(cart.indexOf(line), 1)">−</button><span>{{ line.quantity }}</span>
-          <button :disabled="busy || line.quantity >= 99" :aria-label="`增加${line.name}`" @click="line.quantity++">＋</button>
+          <button :disabled="busy" :aria-label="`減少${line.name}`" @click="line.quantity > 1 ? line.quantity-- : cart.splice(cart.indexOf(line), 1)"><Minus :stroke-width="1.8" aria-hidden="true" /></button><span>{{ line.quantity }}</span>
+          <button :disabled="busy || line.quantity >= 99" :aria-label="`增加${line.name}`" @click="line.quantity++"><Plus :stroke-width="1.8" aria-hidden="true" /></button>
         </div>
         <strong class="cart-subtotal">{{ money(line.price * line.quantity) }}</strong>
       </li></ul></div>
       <p v-if="mobile && billOpen && error" role="alert" class="error">{{ error }}</p>
       <div class="payment"><p class="total row"><span>合計</span><strong>{{ money(total) }}</strong></p>
-        <div class="payment-methods" role="group" aria-label="付款方式"><button v-for="method in methods" :key="method.id" type="button" :disabled="busy || method.disabled" :aria-pressed="paymentMethod === method.id" :aria-describedby="method.disabled ? 'offline-help' : undefined" @click="paymentMethod = method.id">{{ method.name }}<small>{{ method.hint }}</small></button></div>
+        <div class="payment-methods" role="group" aria-label="付款方式"><button v-for="method in methods" :key="method.id" type="button" :disabled="busy || method.disabled" :aria-pressed="paymentMethod === method.id" :aria-describedby="method.disabled ? 'offline-help' : undefined" @click="paymentMethod = method.id"><component :is="{cash:Banknote,card:CreditCard,mobile:Smartphone}[method.id]" :stroke-width="1.8" aria-hidden="true" />{{ method.name }}<small>{{ method.hint }}</small></button></div>
         <p v-if="!online" id="offline-help" class="payment-help">離線時只能收現金</p>
         <form @submit.prevent="checkout">
           <template v-if="paymentMethod === 'cash'"><template v-if="cart.length">
           <div class="paid-field"><label for="paid">現金實收</label><span class="paid-amount"><span aria-hidden="true">$</span><input id="paid" v-model="paid" :disabled="busy" inputmode="numeric" autocomplete="off" placeholder="0" /></span></div>
           <div class="quick"><button v-for="amount in [0, 300, 500, 1000]" :key="amount" type="button" :disabled="busy" @click="paid = String(amount || total)">{{ amount ? `$${amount}` : '剛好' }}</button></div>
-          <div class="keypad"><button v-for="key in keys" :key="key" type="button" :aria-label="key === '⌫' ? '刪除一位' : key" :disabled="busy" @click="paid = keypadInput(paid, key)">{{ key }}</button></div>
+          <div class="keypad"><button v-for="key in keys" :key="key" type="button" :aria-label="key === '⌫' ? '刪除一位' : key" :disabled="busy" @click="paid = keypadInput(paid, key)"><Delete :stroke-width="1.8" aria-hidden="true" v-if="key==='⌫'"/><template v-else>{{ key }}</template></button></div>
           </template></template>
           <section v-else class="remote-payment">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><template v-if="paymentMethod === 'card'"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></template><template v-else><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6h4M11 18h2"/></template></svg>
+            <component :is="paymentMethod==='card' ? CreditCard : Smartphone" :size="48" :stroke-width="1.8" aria-hidden="true" />
             <h3>{{ paymentMethod === 'card' ? '信用卡收款尚未開放' : '行動支付尚未開放' }}</h3>
             <p>{{ paymentMethod === 'card' ? '這個版本還沒有串接刷卡機或金流服務，不會收集卡號。請改收現金。' : '這個版本還沒有串接任何行動支付服務。請改收現金。' }}</p>
             <strong>{{ money(total) }}</strong><button type="button" :disabled="busy" @click="paymentMethod = 'cash'">改收現金</button>
           </section>
-          <p class="row change" :class="change.tone"><span>{{ change.label }}</span><strong>{{ typeof change.value === 'number' ? money(change.value) : change.value }}</strong></p>
+          <p class="row change" :class="change.tone"><span><Check :stroke-width="1.8" aria-hidden="true" v-if="change.tone==='sufficient'"/><X :stroke-width="1.8" aria-hidden="true" v-else-if="change.tone==='insufficient'"/>{{ change.label }}</span><strong>{{ typeof change.value === 'number' ? money(change.value) : change.value }}</strong></p>
           <button class="primary collect" :disabled="busy || !ready || !cart.length || paymentMethod !== 'cash'">{{ busy ? '儲存交易中…' : paymentMethod !== 'cash' ? (paymentMethod === 'card' ? '信用卡尚未開放' : '行動支付尚未開放') : !cart.length ? '尚未加入商品' : `收款 ${money(total)}` }}</button>
         </form><small>完成儲存後才清空帳單，收款前請核對金額。</small>
       </div>

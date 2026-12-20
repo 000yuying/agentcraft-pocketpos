@@ -26,6 +26,6 @@ export function changeState(total: number, paid: string, method: PaymentMethod) 
   }
   const difference = Number(paid) - total;
   return difference >= 0
-    ? { label: '✓ 找零', value: difference, tone: 'sufficient' }
-    : { label: '✕ 還差', value: -difference, tone: 'insufficient' };
+    ? { label: '找零', value: difference, tone: 'sufficient' }
+    : { label: '還差', value: -difference, tone: 'insufficient' };
 }
