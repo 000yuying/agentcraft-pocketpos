@@ -11,6 +11,7 @@ async function component(name) {
   const {descriptor}=parse(await readFile(filename,'utf8'));
   const compiled=compileScript(descriptor,{id:name,inlineTemplate:true});
   let code=ts.transpileModule(compiled.content,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+  code=code.replace(/from ['"]@lucide\/vue['"]/g,`from ${JSON.stringify(import.meta.resolve('@lucide/vue'))}`);
   code=code.replace(/from ['"]vue['"]/g,`from ${JSON.stringify(import.meta.resolve('vue'))}`);
   for(const match of [...code.matchAll(/from ['"]\.\/(Ui\w+)\.vue['"]/g)]) {
     const child=await moduleUrl(match[1]);
@@ -73,4 +74,49 @@ test('設計稿主要數值與刻意保留的無障礙值',()=>{
   assert.equal(dark['--ac-border'],'rgba(255,255,255,.08)');
   assert.equal(light['--ac-brand-soft'],'#FFF1E8');assert.equal(dark['--ac-brand-text'],'#FFC08F');
   assert.equal(light['--ac-focus'],'#1F6AB0');assert.equal(dark['--ac-focus'],'#6CB6FF');
+});
+
+test('Lucide 渲染具有統一筆畫與隱藏語意，載入保留尺寸並尊重減少動態設定',async()=>{
+  for(const [name,props] of [['UiButton',{loading:true}],['UiAlert',{tone:'warning'}],['UiState',{kind:'offline',title:'離線',description:'說明',action:'重試'}]]){
+    const html=await render(name,props);
+    for(const pattern of [/<svg/,/stroke="currentColor"/,/stroke-width="1.8"/,/stroke-linecap="round"/,/stroke-linejoin="round"/,/aria-hidden="true"/]) assert.match(html,pattern);
+  }
+  const html=await render('UiButton',{loading:true});
+  assert.match(html,/ac-spinner/);assert.match(html,/ac-button-content-loading/);
+  const ui=await readFile(new URL('../src/styles/ui.css',import.meta.url),'utf8');
+  assert.match(ui,/@keyframes ac-spin/);assert.match(ui,/@media\(prefers-reduced-motion:reduce\)\{\.ac-spinner\{animation:none\}\}/);
+});
+test('介面不再使用文字符號圖示或自繪 SVG（品牌除外）',async()=>{
+  const {readdir}=await import('node:fs/promises');
+  async function walk(dir){
+    for(const entry of await readdir(dir,{withFileTypes:true})){
+      const file=new URL(entry.name+(entry.isDirectory()?'/':''),dir);
+      if(entry.isDirectory()) await walk(file);
+      else if(/\.(vue|ts)$/.test(entry.name)){
+        const source=await readFile(file,'utf8');
+        assert.doesNotMatch(source,/[▦♙✓◷▥⌂⚙▣▯☁◌▤≡⇄◉⚠ⓘ☀☾□＄＋−✕]/,file.pathname);
+        for(const svg of source.matchAll(/<svg\b[^>]*>/g)) assert.match(svg[0],/class="logo"/);
+        assert.doesNotMatch(source,/>\s*{{\s*key\s*}}\s*<\/button>/);
+      }
+    }
+  }
+  await walk(new URL('../src/',import.meta.url));
+});
+test('本機字型檔與授權存在，font-face 使用正確路徑及 Latin 範圍',async()=>{
+  const fontCss=await readFile(new URL('../src/styles/fonts.css',import.meta.url),'utf8');
+  const main=await readFile(new URL('../src/main.ts',import.meta.url),'utf8');
+  assert.match(main,/import "\.\/styles\/fonts.css"/);
+  for(const slug of ['inter','jetbrains-mono']){
+    const filename=`${slug}-latin-wght-normal.woff2`;
+    const bytes=await readFile(new URL(`../public/fonts/${filename}`,import.meta.url));
+    assert.equal(bytes.subarray(0,4).toString(),'wOF2');
+    assert.ok((await readFile(new URL(`../public/fonts/${slug}-LICENSE.txt`,import.meta.url),'utf8')).includes('SIL OPEN FONT LICENSE'));
+    assert.ok(fontCss.includes(`url("/fonts/${filename}")`));
+  }
+  for(const block of fontCss.matchAll(/@font-face\s*\{([^}]+)\}/g)){
+    assert.match(block[1],/font-weight:100 900/);assert.match(block[1],/font-display:swap/);
+    assert.match(block[1],/unicode-range:U\+0000-00FF/);
+  }
+  assert.match(css,/--ac-font:"Inter"/);assert.match(css,/--ac-font-mono:"JetBrains Mono"/);
+  assert.doesNotMatch(fontCss,/https?:/);
 });

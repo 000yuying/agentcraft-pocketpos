@@ -47,3 +47,19 @@
 .ac-demo-focus-nav button:first-child {outline:2px solid var(--ac-focus);outline-offset:2px}
 
 .ac-button.key.pin {width:96px;min-height:72px;border-radius:18px;font-size:var(--ac-text-26);font-weight:500}
+
+.ac-button {display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.ac-button.key {border:0}
+.ac-navigation button {display:flex;align-items:center;justify-content:center;gap:6px}
+.ac-navigation.sidebar button,.ac-navigation.bottom button {flex-direction:column}
+.ac-navigation svg,.ac-alert svg,.ac-badge svg,.ac-error svg {flex-shrink:0}
+.ac-error svg {width:18px;height:18px;vertical-align:middle}
+.ac-badge {gap:6px}
+.ac-spinner {width:24px;height:24px;flex-shrink:0;animation:ac-spin 1s linear infinite}
+.ac-state > svg {width:52px;height:52px;color:var(--ac-primary)}
+@keyframes ac-spin {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ac-spinner{animation:none}}
+@media(max-width:639px){.ac-dialog{width:100%;max-width:100%;margin-inline:0;box-sizing:border-box}}
+.ac-button {position:relative}
+.ac-button > .ac-spinner {position:absolute;inset:0;margin:auto}
+.ac-button-content-loading {opacity:0}
