@@ -136,3 +136,9 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 ## POS-S057 develop 自動部署到示範站（2026-12-15）
 
 依本人 2026-12-15 決定「develop 自動部署到測試、main 手動部署到正式」，修改 `.github/workflows/release.yml`：合併到 develop 後建置映像並自動部署到 dev（示範／測試站）；prod 仍只能從 main 由本人手動觸發，「dev 只接受 develop、prod 只接受 main」的檢查保留。README 部署說明同步更新。待審 PR。 詳見 [任務紀錄](ai/POS-S057.md)。
+
+## POS-S060 後端測試 SQLite 鎖定排除（2026-12-21，待審查）
+
+查閱 laravel-rust 0.2.0 文件及原始碼，確認錯誤發生於檔案測試副本認領 fingerprint 的 DELETE。原版 demo 無外部鎖以 32 執行緒跑 30 次、1 執行緒跑 100 次均通過，未自然重現 CI；對副本加外部寫入鎖則 3 次皆重現相同 Provider／SQL 錯誤，尚無證據確認 CI 當時的鎖持有者。
+
+共用測試設定覆寫 `DATABASE_URL=sqlite::memory:`，保留 `refresh_database()`，每項測試獨立遷移；未改產品／部署、依賴或任何測試斷言與範圍。修正後相同持鎖方式 demo 連續 30 次、完整 27 項測試連續 3 次通過；另無鎖 demo 30 次及完整測試 1 次通過。離線鎖版 Clippy（所有 targets、-D warnings）、fmt、兩項規範及差異檢查通過。未執行遠端 CI、未 commit／push／合併／發布；Portal 全域索引交派工者同步。指令、次數、證據與限制見 [POS-S060 交接](ai/POS-S060.md)。
