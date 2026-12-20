@@ -153,3 +153,9 @@ Portal 全域進度位於本工作樹可寫範圍外，本輪未修改；請派�
 
 - Rust 1.100.1：`cargo test --offline --locked --no-fail-fast` 50 項通過（臨時 APP_KEY、SQLite 記憶體資料庫）；`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check` 通過。
 - 前端目前仍把交易存在 IndexedDB，沒有寫入本任務的後端 API；POS-S019 需一併處理，否則日結金額不含實際交易。
+
+## CI 修正（2026-12-21）
+
+- PR #22 的 `backend` 失敗 3 項：首次日結回應的 `closed_at` 為奈秒精度，重送與查詢讀回資料庫只到微秒。本機 macOS 時鐘只到微秒，先前未出現。
+- 修正：寫入後讀回日結紀錄再回傳。新增以 `travel_to` 固定奈秒時間的回歸測試，修正前在本機失敗、修正後通過。
+- `cargo test --offline --locked` 51 項通過；`cargo clippy --all-targets -- -D warnings`、`cargo fmt --check` 通過。

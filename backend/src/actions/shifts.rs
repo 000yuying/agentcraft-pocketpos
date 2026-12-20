@@ -146,12 +146,12 @@ pub async fn close(
         )
         .update()
         .await?;
-        response(ShiftClose {
-            shift_id: id,
-            closed_by,
-            reconciliation,
-            closed_at: now.into(),
-        })
+        // 回傳資料庫實際存下的紀錄：時間只到微秒，直接回傳 now 會和重送、查詢的結果不一致。
+        let saved = db::query!(tx, "SELECT * FROM shift_closes WHERE shift_id = {id}")
+            .select_one_as::<ShiftClose>()
+            .await?
+            .or_abort(404)?;
+        response(saved)
     })
     .await
 }

@@ -513,3 +513,25 @@ async fn empty_drawer_and_integer_boundaries_have_no_business_threshold(app: App
     assert_eq!(close.json()["reconciliation"]["difference"], 1);
     Ok(())
 }
+
+#[laravel::test]
+async fn close_response_matches_stored_time_with_nanosecond_clock(app: Application) -> laravel::Result<()> {
+    // Linux 時鐘到奈秒，資料庫只存到微秒；固定時間讓任何平台都能重現。
+    app.travel_to(
+        "2026-12-20T16:00:30.123456789Z"
+            .parse::<laravel::time::Timestamp>()
+            .unwrap(),
+    );
+    let cashier = user("nanos", "cashier").await?;
+    let shift = open(&app, &cashier, "shift", 0).await;
+    let close = app
+        .post(format!("/pos-shifts/{shift}/close"))
+        .acting_as(&cashier)
+        .json(json!({"counts": []}))
+        .await;
+    close.assert_ok();
+    let fetched = app.get(format!("/pos-shifts/{shift}/close")).acting_as(&cashier).await;
+    fetched.assert_ok();
+    assert_eq!(fetched.json(), close.json());
+    Ok(())
+}
