@@ -147,3 +147,19 @@ dist/assets/index-DgmRV55l.js   68.76 kB │ gzip: 27.10 kB
 
 ✓ built in 121ms
 ```
+
+## 圖示與字型修正
+
+日期：2026-12-15。依本人最新共通規則補正，取代上述文字符號及不自帶字型的舊決策；保留派工者已修改的套件與鎖檔，使用既有 `@lucide/vue` 1.92.0，沒有安裝其他套件或連外。
+
+- 只讀「設計畫板 AgentCraft 七個產品設計提案」的 PocketPOSHiFi、POSStates、POSStatesMobile、POSErrors、POSPinLogin 圖示輪廓；自行修改 Vue 元件，未搬運 HTML。現金／信用卡／行動支付採 Banknote／CreditCard／Smartphone，導覽採 LayoutGrid／ReceiptText／Archive，頂列使用 Wifi／WifiOff／Search／Sun／Moon；空狀態／404／500 採 Package／Search／Wrench，其餘提示與操作使用 Info／TriangleAlert／Check／Clock／Plus／Minus／Delete／X／LogOut。
+- 全部採具名匯入、1.8 筆畫、currentColor、圓端點與圓接角、aria-hidden；移除業務頁自繪圖示，僅保留品牌 Logo。付款與主導覽分別展示對應圖示。
+- LoaderCircle 採真正 CSS 旋轉；減少動態效果時停止。按鈕內容保留佔位及可存取文字，轉圈置中且不擠動尺寸。對話框錯誤只留一個 TriangleAlert；手機滿寬、數字鍵取消邊框、狀態圖示放大至 52px，深色區域明確覆寫品牌收款陰影，避免並排時繼承淺色陰影。
+- `desktop/public/fonts/` 隨附 Inter 5.3.2、JetBrains Mono 5.3.1 Latin WOFF2 與原始授權，另保留 Lucide ISC 授權。`styles/fonts.css` 宣告 swap、100～900 與各 fontsource Latin unicode-range；`--ac-font` 以 Inter 開頭，新增 `--ac-font-mono` 以 JetBrains Mono 開頭並保留 `--ac-mono` 別名。詳見 [第三方授權](../third-party-licenses.md)。
+- 新增三項測試：Lucide SSR 屬性及載入動態設定、掃描舊符號與自繪 SVG、字型檔標頭／授權／宣告路徑。找零原本內嵌符號改由 Vue 圖示呈現，金額與狀態測試保留。
+
+驗證：`npm --prefix desktop test && npm --prefix desktop run build` 通過，34 項測試全過，Vue 型別及 Vite 正式建置通過。兩項工程規範檢查通過，僅代表引用與內容一致。中途測試抓到原找零文字預期及 unicode-range 選取錯誤，建置抓到展示導覽 disabled 型別不明，均已修正後重跑通過。未執行瀏覽器／人工畫面驗收或後端測試；後端與 API 未修改。
+
+未切分支、commit、push、合併或發布。Portal workspace-management 位於本工作樹可寫範圍外，本輪全域索引交派工者依本段同步，不宣稱已同步或人工驗收完成。
+
+派工者補記（2026-12-15）：移除未使用的 Fraunces 字型檔與授權（POS 不使用襯線字），測試同步調整。

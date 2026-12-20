@@ -1,4 +1,5 @@
 import { createApp } from "vue";
+import "./styles/fonts.css";
 import "./styles/ui.css";
 
 if (import.meta.env.DEV && window.location.pathname === "/ui-kit") {

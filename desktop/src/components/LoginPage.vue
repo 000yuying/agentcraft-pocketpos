@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Delete, Moon, Sun } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { editPin, pinLogin, pinUnavailableMessage, type PinFailure } from '../pinLogin';
 import PinFeedback from './PinFeedback.vue';
@@ -30,7 +31,7 @@ function pinKeys(event: KeyboardEvent) {
   <main class="pin-login">
     <aside class="login-context">
       <header class="login-brand"><span class="brand">pocket<span>pos</span></span>
-        <button type="button" :aria-pressed="dark" aria-label="切換深色模式" @click="emit('theme')">{{ dark ? '☀' : '☾' }}</button>
+        <button type="button" :aria-pressed="dark" aria-label="切換深色模式" @click="emit('theme')"><component :is="dark ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
       </header>
       <div class="login-clock">
         <p>{{ data.storeName ?? '店名尚未設定' }} · {{ data.registerName ?? '收銀機編號尚未設定' }}</p>
@@ -61,7 +62,7 @@ function pinKeys(event: KeyboardEvent) {
           </div>
           <p id="pin-count" class="pin-count" aria-live="polite">已輸入 {{ pin.length }} 位，共 4 位</p>
           <div class="pin-keypad" role="group" aria-label="PIN 數字鍵盤">
-            <button v-for="key in ['1','2','3','4','5','6','7','8','9','Clear','0','Backspace']" :key="key" type="button" :aria-label="key === 'Clear' ? '清除全部' : key === 'Backspace' ? '刪除一位' : `數字 ${key}`" @click="pin = editPin(pin, key)">{{ key === 'Clear' ? '清除' : key === 'Backspace' ? '⌫' : key }}</button>
+            <button v-for="key in ['1','2','3','4','5','6','7','8','9','Clear','0','Backspace']" :key="key" type="button" :aria-label="key === 'Clear' ? '清除全部' : key === 'Backspace' ? '刪除一位' : `數字 ${key}`" @click="pin = editPin(pin, key)"><Delete v-if="key === 'Backspace'" :stroke-width="1.8" aria-hidden="true" /><template v-else>{{ key === 'Clear' ? '清除' : key }}</template></button>
           </div>
           <PinFeedback :failure="failure" />
           <button class="primary" type="button" disabled aria-describedby="pin-availability">PIN 登入尚未開放</button>
