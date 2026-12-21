@@ -81,6 +81,34 @@ async fn reset_rebuilds_accounts_and_is_repeatable(app: Application) -> laravel:
     Ok(())
 }
 
+#[laravel::test(app = demo_app)]
+async fn reset_clears_catalog_managed_by_demo_accounts(app: Application) -> laravel::Result<()> {
+    app.command("demo:reset").await.assert_successful();
+    let manager = User::query()
+        .filter(User::email.eq("manager@test.com"))
+        .first()
+        .await?
+        .unwrap();
+    let category = app
+        .post("/pos-categories")
+        .acting_as(&manager)
+        .json(json!({"name": "咖啡"}))
+        .await;
+    category.assert_ok();
+    let id = category.json()["id"].as_i64().unwrap();
+    app.post("/pos-products")
+        .acting_as(&manager)
+        .json(json!({"request_key": "latte", "category_id": id, "name": "拿鐵", "price": 75}))
+        .await
+        .assert_ok();
+    app.command("demo:reset").await.assert_successful();
+    for table in ["pos_categories", "pos_products", "pos_product_prices"] {
+        app.assert_database_count(table, 0).await;
+    }
+    app.assert_database_count("users", 2).await;
+    Ok(())
+}
+
 async fn failed_login(app: &Application, visitor: &str) -> u16 {
     app.post("/pos-session")
         .with_ip([10, 0, 0, 1])

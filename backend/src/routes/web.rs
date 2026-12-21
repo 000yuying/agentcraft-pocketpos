@@ -25,6 +25,8 @@ pub fn routes(route: &mut Router) {
     route.post("/pos-shifts/{shift}/close", shift_closes::store);
     route.get("/pos-shifts/{shift}/close", shift_closes::show);
 
+    crate::routes::catalog::routes(route);
+
     route
         .fallback(async || laravel::abort(404))
         .without_middleware::<PreventRequestForgery>();
