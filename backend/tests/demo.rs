@@ -81,6 +81,36 @@ async fn reset_rebuilds_accounts_and_is_repeatable(app: Application) -> laravel:
     Ok(())
 }
 
+#[laravel::test(app = demo_app)]
+async fn reset_clears_demo_transactions_and_refunds(app: Application) -> laravel::Result<()> {
+    app.command("demo:reset").await.assert_successful();
+    let manager = User::query()
+        .filter(User::email.eq("manager@test.com"))
+        .first()
+        .await?
+        .unwrap();
+    let sale = app
+        .post("/pos-transactions")
+        .acting_as(&manager)
+        .json(json!({"receipt_id": "demo-1", "payment_method": "cash", "paid": 100,
+            "lines": [{"id": "latte", "name": "拿鐵", "price": 75, "quantity": 1}]}))
+        .await;
+    sale.assert_ok();
+    let id = sale.json()["id"].as_i64().unwrap();
+    app.post(format!("/pos-transactions/{id}/refund"))
+        .acting_as(&manager)
+        .json(json!({"manager_account": "manager@test.com", "manager_password": PASSWORD}))
+        .await
+        .assert_ok();
+    app.assert_database_count("pos_refunds", 1).await;
+
+    app.command("demo:reset").await.assert_successful();
+    app.assert_database_count("pos_refunds", 0).await;
+    app.assert_database_count("pos_transactions", 0).await;
+    app.assert_database_count("users", 2).await;
+    Ok(())
+}
+
 async fn failed_login(app: &Application, visitor: &str) -> u16 {
     app.post("/pos-session")
         .with_ip([10, 0, 0, 1])

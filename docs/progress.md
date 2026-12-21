@@ -168,3 +168,7 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 ## POS-S020 後端交易紀錄與退款（2026-12-21，部分完成、待決定）
 
 新增交易記錄、查詢與全額退款（需店長帳號密碼）API、migration 與 OpenAPI。`cargo test` 35 項、Clippy、fmt、兩項規範與差異檢查通過。退款計入日結尚未實作（依賴未併入的 POS-S018）；有交易紀錄後 `demo:reset` 會因外鍵失敗，合併前須先決定。未做前端、人工驗收、commit 或 push；Portal 全域索引交派工者同步。詳見 [POS-S020 交接](ai/POS-S020.md)。
+
+### POS-S020 併入 develop 與示範重置修正（2026-12-21）
+
+併入含 POS-S018、POS-S052 的 develop。`demo:reset` 改為一併清除交易與退款；開過班次後重置仍會失敗（POS-S018-C007 待決定）。`cargo test` 60 項、Clippy、fmt、兩項規範與差異檢查通過。未 push、未合併。詳見 [POS-S020 交接](ai/POS-S020.md)。

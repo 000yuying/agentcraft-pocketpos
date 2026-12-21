@@ -2,8 +2,8 @@
 
 - 日期：2026-12-21
 - 分支：`feat/POS-S020-transactions-refunds-backend`（起點 origin/develop fb71899）
-- 狀態：交易記錄、查詢與全額退款 API 已實作並通過自動測試；**退款計入日結尚未實作**，示範重置相容性待本人決定。整項工單未完成，未經人工驗收。
-- 未 commit、push、開 PR、合併或發布。
+- 狀態：交易記錄、查詢與全額退款 API 已實作並通過自動測試；**退款計入日結尚未實作**，示範重置已清除交易與退款，但班次資料仍會讓重置失敗（待本人決定 POS-S018-C007）。整項工單未完成，未經人工驗收。
+- 版控狀態見文末「併入 develop 與示範重置修正」；以下「開工前的落差」至「未完成與風險」為首輪紀錄。
 
 ## 開工前的落差
 
@@ -66,6 +66,22 @@ Cargo／rustc 1.100.1（`~/.cargo/bin`），未安裝套件、未改 Cargo 相�
 - 未做：發票號碼搜尋與作廢、日期篩選、信用卡／行動支付金流、前端串接（POS-S021）。
 - 與 POS-S018 併行修改 `openapi.json`、`web.rs`、`lib.rs`、`actions/mod.rs`、`models/mod.rs`、`handlers/mod.rs`、`progress.md`，後合併者需解衝突。
 
+## 併入 develop 與示範重置修正（2026-12-21）
+
+首輪成果已提交並開草稿 PR pocketpos#25。POS-S018、POS-S052 併入 develop 後，本分支以本機 merge commit `4c674a3` 併入並解決衝突，兩邊功能全部保留。
+
+`demo:reset` 現在依外鍵順序清除 `pos_refunds`、`pos_transactions`，再清除帳號；`backend/tests/demo.rs` 新增「記交易、退款、重置」回歸測試。
+
+**仍未解決**：示範站只要有人開過班（`POST /pos-shifts`，POS-S018），`demo:reset` 仍會以 `FOREIGN KEY constraint failed ... DELETE FROM users` 失敗（暫時探測測試實測，跑完即刪）。清除班次與日結需解除鎖定紀錄保護，屬 POS-S018-C007 待決定事項，本次未處理。此問題目前已存在於 develop。
+
+| 指令（`backend/`，環境變數同上） | 結果 |
+| --- | --- |
+| `cargo test --offline --locked` | 60 項通過，0 失敗 |
+| `cargo clippy --all-targets --offline --locked -- -D warnings`、`cargo fmt --check` | 通過 |
+| 兩項規範檢查、`git diff --check` | 通過 |
+
+未 push、未合併；前端測試未重跑。上方首輪的「依賴未併入的 POS-S018」已解除，退款計入日結仍待下列決定。
+
 ## 工單留言
 
 ```ticket
@@ -76,6 +92,7 @@ Cargo／rustc 1.100.1（`~/.cargo/bin`），未安裝套件、未改 Cargo 相�
 {"task":"POS-S020","author":"工程","kind":"待人決定","text":"誰可以查詢與退款哪些交易？","evidence":[],"options":[{"label":"收銀員限自己的交易，店長全部（本版）","why":"與 POS-S018 班次權限一致"},{"label":"收銀員可查全部、退款需店長密碼","why":"顧客隔班退貨時收銀員可自行找到交易"}],"recommend":2}
 {"task":"POS-S020","author":"工程","kind":"待人決定","text":"退款規則：期限與原因是否要限制？","evidence":[],"options":[{"label":"不限期限、不要求原因（本版）","why":"設計稿沒有這些欄位"},{"label":"要求選擇退款原因，期限另訂","why":"利於稽核與例外事件報表；期限天數需本人提供"}],"recommend":1}
 {"task":"POS-S020","author":"工程","kind":"待人決定","text":"店長密碼的驗證方式？","evidence":["file:backend/src/actions/pos_transactions.rs"],"options":[{"label":"店長帳號＋密碼，每分鐘 5 次（本版）","why":"後端現有能力即可完成"},{"label":"改用店長 PIN","why":"符合收銀台操作，但需先完成後端 PIN 與鎖定規則"}],"recommend":1}
+{"task":"POS-S020","author":"工程","kind":"疑慮","text":"demo:reset 已清除交易與退款；但開過班次後仍因外鍵失敗（已實測，develop 現況亦同），需 POS-S018-C007 決定。","evidence":["file:backend/src/console/demo_reset.rs","file:backend/tests/demo.rs","file:docs/ai/POS-S020.md"]}
 {"task":"POS-S020","author":"工程","kind":"證據","text":"交易記錄、查詢與全額退款 API 已實作；cargo test 35 項、clippy、fmt、兩項規範與差異檢查通過。退款計入日結未實作，未 commit。","evidence":["file:docs/ai/POS-S020.md","file:backend/tests/pos_transactions.rs","file:docs/api/openapi.json"]}
 ```
 

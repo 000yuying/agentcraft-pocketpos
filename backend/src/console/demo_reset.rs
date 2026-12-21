@@ -5,8 +5,8 @@ use laravel::model::create;
 use crate::config::demo::{ACCOUNTS, Demo};
 use crate::models::User;
 
-/// 重置公開示範站：清除所有帳號與登入 Session，重建店長與收銀員示範帳號。
-/// 交易紀錄存在訪客自己的瀏覽器，伺服器端沒有交易資料可清。
+/// 重置公開示範站：清除示範交易與退款、所有帳號與登入 Session，重建店長與收銀員示範帳號。
+/// 收銀台畫面的交易紀錄仍存在訪客自己的瀏覽器，不受此指令影響。
 #[command("demo:reset")]
 pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let config = laravel::config();
@@ -19,6 +19,9 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
         db::query!(tx, "DELETE FROM sessions").delete().await?;
+        // 依外鍵順序：退款參照交易與帳號，交易參照帳號。
+        db::query!(tx, "DELETE FROM pos_refunds").delete().await?;
+        db::query!(tx, "DELETE FROM pos_transactions").delete().await?;
         db::query!(tx, "DELETE FROM users").delete().await?;
         for (email, role, _) in ACCOUNTS {
             create!(User {
