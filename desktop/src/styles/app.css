@@ -518,3 +518,13 @@ button:disabled { transform:none; filter:none; border-color:var(--ac-border); }
 .change svg {width:18px;height:18px}
 /* 設計稿以等寬字型呈現編號與金額，確保數字對齊。 */
 .receipt-id,.receipt-preview span[title],.keypad button,.total strong,.cart-subtotal,.change strong,.paid-amount input { font-family:var(--ac-font-mono); font-feature-settings:"tnum" 1; }
+
+.held-payment-actions { display:flex; gap:10px; }
+.held-payment-actions > button { min-height:60px; }
+.held-payment-actions > button:first-child { flex:0 0 160px; }
+.held-payment-actions .collect { flex:1; min-width:0; }
+.held-notice { margin:12px 24px; padding:12px; color:var(--ac-warning); background:var(--ac-warning-bg); border-radius:12px; }
+.held-actions { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
+.ac-dialog .receipt-id { overflow-wrap:anywhere; }
+
+.held-loading { color:var(--ac-text-muted); min-height:1.5em; }

@@ -2,6 +2,8 @@
 import { Archive, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { sessionRequest, type Cashier } from "./session";
+import UiDialog from "./components/ui/UiDialog.vue";
+import { assertEmptyCart, pendingHeldNotice, readHeldOrders, saveHeldOrder, takeHeldOrder, type HeldOrder } from "./heldOrders";
 import LoginPage from "./components/LoginPage.vue";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
@@ -34,6 +36,7 @@ async function login() {
   finally { password.value = ""; loginBusy.value = false; }
 }
 async function logout() {
+  heldOpen.value = false; heldOrders.value = []; heldReady.value = false;
   loginError.value = ""; error.value = ""; notice.value = "";
   lastReceipt.value = null; paymentMethod.value = "cash"; billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
   history.replaceState(null, "", "/login");
@@ -118,7 +121,46 @@ function add(product: Product) {
     if (line.quantity < 99) line.quantity++;
   } else cart.value.push({ ...product, quantity: 1 });
 }
+const heldOrders = ref<HeldOrder[]>([]), heldReady = ref(false), heldOpen = ref(false), heldError = ref("");
+const heldLoading = ref(false), heldLoadError = ref("");
+const cancelHeld = ref<string | null>(null);
+async function loadHeld() {
+  if (heldLoading.value || busy.value) return;
+  heldLoading.value = true; heldLoadError.value = "";
+  try { heldOrders.value = await readHeldOrders(); heldReady.value = true; }
+  catch (cause) { heldLoadError.value = cause instanceof Error ? cause.message : "讀取掛單失敗。"; }
+  finally { heldLoading.value = false; }
+}
+async function showHeld() { heldOpen.value = true; cancelHeld.value = null; await loadHeld(); }
+async function holdCart() {
+  if (busy.value || heldLoading.value || !cart.value.length || !heldReady.value) return;
+  busy.value = true; error.value = ""; notice.value = "";
+  try {
+    const order = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), lines: cart.value.map(line => ({ ...line })) };
+    await saveHeldOrder(order);
+    heldOrders.value.unshift(order); cart.value = []; paid.value = ""; lastReceipt.value = null; paymentMethod.value = "cash";
+    notice.value = "帳單已掛單，僅保存在此裝置。";
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : "掛單未儲存。"; }
+  finally { busy.value = false; }
+}
+async function retrieveHeld(id: string, cancel = false) {
+  if (busy.value || heldLoading.value || !heldReady.value) return;
+  busy.value = true; heldError.value = "";
+  try {
+    if (!cancel) assertEmptyCart(cart.value);
+    const row = await takeHeldOrder(id);
+    heldOrders.value = heldOrders.value.filter(order => order.id !== id);
+    cancelHeld.value = null;
+    if (!cancel) {
+      cart.value = row.lines; paid.value = ""; paymentMethod.value = "cash"; lastReceipt.value = null;
+      page.value = "checkout"; heldOpen.value = false;
+    }
+    notice.value = cancel ? "掛單已取消。" : "已取回掛單，請核對帳單後繼續結帳。";
+  } catch (cause) { heldError.value = cause instanceof Error ? cause.message : "掛單操作失敗。"; }
+  finally { busy.value = false; }
+}
 async function load() {
+  await loadHeld();
   try {
     receipts.value = await readReceipts();
     ready.value = true;
@@ -218,6 +260,7 @@ onMounted(async () => {
       <button :aria-current="page === 'checkout' ? 'page' : undefined" @click="page = 'checkout'"><LayoutGrid :stroke-width="1.8" aria-hidden="true" :size="22"/>收銀</button>
       <button :aria-current="page === 'history' ? 'page' : undefined" @click="page = 'history'"><ReceiptText :stroke-width="1.8" aria-hidden="true" :size="22"/>交易紀錄</button>
       <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><Archive :stroke-width="1.8" aria-hidden="true" :size="22"/>備份還原</button>
+      <button :disabled="busy" @click="showHeld">掛單清單（{{ heldReady ? heldOrders.length : '—' }}）</button>
       <span class="role-badge">{{ user.role === "manager" ? "店長" : "收銀員" }}</span>
       <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><LogOut :stroke-width="1.8" aria-hidden="true" :size="22"/>登出</button>
     </nav>
@@ -232,6 +275,9 @@ onMounted(async () => {
       </header>
       <p v-if="error && !billOpen" role="alert" class="error">{{ error }} <button v-if="!ready" @click="load">重試本機儲存</button></p>
       <p v-if="notice" role="status" class="success">{{ notice }}</p>
+      <p v-if="heldReady && heldOrders.length" class="held-notice" role="status">{{ pendingHeldNotice(heldOrders.length) }} <button :disabled="busy" @click="showHeld">去結帳或取消</button></p>
+      <p v-if="!heldReady && heldLoading" class="held-loading" role="status">正在讀取掛單…</p>
+      <p v-else-if="!heldReady && heldLoadError" class="error" role="alert">{{ heldLoadError }} <button :disabled="busy" @click="loadHeld">重試讀取掛單</button></p>
       <template v-if="page === 'checkout'">
         <div class="categories" aria-label="商品分類"><button v-for="item in categories" :key="item" :aria-pressed="category === item" @click="category = item">{{ item }} <span>{{ item === "全部" ? products.length : products.filter(p => p.category === item).length }}</span></button></div>
         <div class="catalog-scroll"><section class="products" aria-label="商品">
@@ -299,9 +345,23 @@ onMounted(async () => {
             <strong>{{ money(total) }}</strong><button type="button" :disabled="busy" @click="paymentMethod = 'cash'">改收現金</button>
           </section>
           <p class="row change" :class="change.tone"><span><Check :stroke-width="1.8" aria-hidden="true" v-if="change.tone==='sufficient'"/><X :stroke-width="1.8" aria-hidden="true" v-else-if="change.tone==='insufficient'"/>{{ change.label }}</span><strong>{{ typeof change.value === 'number' ? money(change.value) : change.value }}</strong></p>
-          <button class="primary collect" :disabled="busy || !ready || !cart.length || paymentMethod !== 'cash'">{{ busy ? '儲存交易中…' : paymentMethod !== 'cash' ? (paymentMethod === 'card' ? '信用卡尚未開放' : '行動支付尚未開放') : !cart.length ? '尚未加入商品' : `收款 ${money(total)}` }}</button>
+          <div class="held-payment-actions"><button type="button" :disabled="busy || heldLoading || !heldReady || !cart.length" @click="holdCart">掛單</button><button class="primary collect" :disabled="busy || !ready || !cart.length || paymentMethod !== 'cash'">{{ busy ? '儲存交易中…' : paymentMethod !== 'cash' ? (paymentMethod === 'card' ? '信用卡尚未開放' : '行動支付尚未開放') : !cart.length ? '尚未加入商品' : `收款 ${money(total)}` }}</button></div>
         </form><small>完成儲存後才清空帳單，收款前請核對金額。</small>
       </div>
     </aside>
+    <UiDialog :open="heldOpen" title="掛單清單" @close="!busy && (heldOpen = false)">
+      <p>僅本機保存；取回前請先處理目前帳單。</p>
+      <p v-if="heldError" role="alert" class="error">{{ heldError }}</p>
+      <p v-if="heldLoadError" role="alert" class="error">{{ heldLoadError }}</p>
+      <button :disabled="busy || heldLoading" @click="loadHeld">{{ heldLoadError ? '重試讀取掛單' : '重新載入清單' }}</button>
+      <p class="held-loading" role="status" :aria-busy="heldLoading">{{ heldLoading ? '正在讀取掛單…' : ' ' }}</p>
+      <p v-if="heldReady && !heldOrders.length">尚無掛單</p>
+      <article v-for="order in heldOrders" :key="order.id" class="receipt">
+        <time :datetime="order.createdAt">{{ new Date(order.createdAt).toLocaleString('zh-TW') }}</time>
+        <p>{{ order.lines.map(line => `${line.name} × ${line.quantity}`).join('、') }}</p>
+        <div class="held-actions"><button :disabled="busy || heldLoading || !heldReady" @click="retrieveHeld(order.id)">取回繼續結帳</button><button :disabled="busy || heldLoading || !heldReady" @click="cancelHeld = order.id">取消掛單</button></div>
+        <div v-if="cancelHeld === order.id"><p>確定取消這筆掛單？取消後無法復原。</p><button :disabled="busy" @click="cancelHeld = null">保留掛單</button><button :disabled="busy" @click="retrieveHeld(order.id, true)">確定取消掛單</button></div>
+      </article>
+    </UiDialog>
   </div>
 </template>
