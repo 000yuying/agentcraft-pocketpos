@@ -150,3 +150,7 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 ### POS-S059 Lucide 圖示與字型驗收（2026-12-16）
 
 承接 POS-S055 第三輪修改，在新 develop 上重新驗收收銀、交易紀錄、備份還原、登入頁與 ui-kit；數字與編號改用 JetBrains Mono，修正手機帳單 Esc 關閉後焦點未歸還。測試、建置與規範檢查通過，截圖已檢視。POS-S037 PIN 登入頁尚未合併進 develop。待審。詳見 [任務紀錄](ai/POS-S059.md)。
+
+## POS-S020 後端交易紀錄與退款（2026-12-21，部分完成、待決定）
+
+新增交易記錄、查詢與全額退款（需店長帳號密碼）API、migration 與 OpenAPI。`cargo test` 35 項、Clippy、fmt、兩項規範與差異檢查通過。退款計入日結尚未實作（依賴未併入的 POS-S018）；有交易紀錄後 `demo:reset` 會因外鍵失敗，合併前須先決定。未做前端、人工驗收、commit 或 push；Portal 全域索引交派工者同步。詳見 [POS-S020 交接](ai/POS-S020.md)。
