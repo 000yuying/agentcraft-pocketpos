@@ -31,7 +31,7 @@
 
 ## 主要檔案
 
-新增：`backend/database/migrations/2026_12_21_000100_create_catalog.rs`、`backend/src/{actions,models,routes}/catalog.rs`、`backend/src/http/handlers/pos_categories.rs`、`pos_products.rs`、`backend/tests/catalog_api.rs`、`catalog_contract.rs`。
+新增：`backend/database/migrations/2026_12_21_000100_create_catalog.rs`、`backend/src/{actions,models,routes}/catalog.rs`、`backend/src/http/handlers/pos_categories.rs`、`pos_category_orders.rs`（分類排序）、`pos_products.rs`、`pos_product_prices.rs`（改價）、`backend/tests/catalog_api.rs`、`catalog_contract.rs`。
 
 小幅修改：各 `mod.rs`、`routes/web.rs`（一行接線）、`console/demo_reset.rs`、`tests/demo.rs`、`docs/api/openapi.json`。未加依賴。
 
@@ -64,3 +64,9 @@ POS-S020 與目前 develop 已有衝突（`actions/mod.rs`、`models/mod.rs`、`
 ## 派工者驗收（2026-12-21）
 
 58 項測試、clippy、fmt 通過。未驗證：併發寫入、瀏覽器與前端整合。
+
+## 審查修正（2026-12-23，PR #26）
+
+依 `backend/AGENTS.md` 的資源導向處理器規範，改價移到 `pos_product_prices::store`，分類排序移到 `pos_category_orders::update`；本工單其他處理器只用標準動作。網址、方法、請求與回應、權限、OpenAPI 與測試均未變更。
+
+隔離編譯下 `cargo test --locked --jobs 3` 59 項通過、0 失敗；`cargo clippy --locked --jobs 3 --all-targets -- -D warnings`、`cargo fmt --check`、兩項規範檢查與 `git diff --check` 通過。
