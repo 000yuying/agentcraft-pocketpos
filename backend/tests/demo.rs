@@ -274,3 +274,99 @@ async fn reset_clears_time_clock_events_before_users(app: Application) -> larave
     app.command("demo:reset").await.assert_successful();
     Ok(())
 }
+
+/// 訪客操作會留下資料的所有資料表，與 `leave_all_data` 建立的筆數。
+/// 新增資料表時這裡會先失敗，提醒一併納入示範重置。
+const RESET_TABLES: [(&str, u64); 12] = [
+    ("invoice_numbers", 1),
+    ("invoice_tracks", 1),
+    ("pos_categories", 1),
+    ("pos_product_prices", 1),
+    ("pos_products", 1),
+    ("pos_refunds", 1),
+    ("pos_transactions", 1),
+    ("shift_closes", 1),
+    ("shift_ends", 1),
+    ("shift_transactions", 2),
+    ("shifts", 2),
+    ("time_clock_events", 1),
+];
+
+async fn leave_all_data(app: &Application) -> laravel::Result<()> {
+    let manager = User::query()
+        .filter(User::email.eq("manager@test.com"))
+        .first()
+        .await?
+        .unwrap();
+    let post = async |path: String, body: serde_json::Value| {
+        let response = app.post(path).acting_as(&manager).json(body).await;
+        response.assert_ok();
+        response.json()["id"].as_i64().unwrap_or_default()
+    };
+    let track = post(
+        "/pos-invoice-tracks".into(),
+        json!({"request_key": "track", "track": "ZZ", "start_number": 1, "end_number": 5}),
+    )
+    .await;
+    post(
+        format!("/pos-invoice-tracks/{track}/numbers"),
+        json!({"request_key": "number"}),
+    )
+    .await;
+    let category = post("/pos-categories".into(), json!({"name": "咖啡"})).await;
+    post(
+        "/pos-products".into(),
+        json!({"request_key": "latte", "category_id": category, "name": "拿鐵", "price": 75}),
+    )
+    .await;
+    let sale = post(
+        "/pos-transactions".into(),
+        json!({"receipt_id": "sale", "payment_method": "cash", "paid": 100,
+            "lines": [{"id": "latte", "name": "拿鐵", "price": 75, "quantity": 1}]}),
+    )
+    .await;
+    post(
+        format!("/pos-transactions/{sale}/refund"),
+        json!({"manager_account": "manager@test.com", "manager_password": PASSWORD}),
+    )
+    .await;
+    post(
+        "/pos-time-clock".into(),
+        json!({"request_key": "clock", "kind": "clock_in", "device_code": "POS-01",
+            "occurred_at": "2026-12-22T07:00:00Z"}),
+    )
+    .await;
+    leave_shift_data(app).await
+}
+
+#[laravel::test(app = demo_app)]
+async fn reset_covers_every_business_table_with_foreign_keys_on(app: Application) -> laravel::Result<()> {
+    let foreign_keys = laravel::db::query!("PRAGMA foreign_keys").scalar::<i64>().await?;
+    assert_eq!(foreign_keys, Some(1), "外鍵必須開啟，否則測不出刪除順序錯誤");
+    let tables = laravel::db::query!(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+            AND name NOT IN ('migrations', 'users', 'sessions', 'cache', 'cache_locks', 'jobs', 'failed_jobs',
+                'job_batches', 'job_batch_jobs')
+        ORDER BY name"
+    )
+    .select_as::<String>()
+    .await?;
+    assert_eq!(tables, RESET_TABLES.map(|(table, _)| table), "有資料表未納入示範重置");
+
+    app.command("demo:reset").await.assert_successful();
+    // 重置後可以再產生一輪相同資料，再重置一次仍要成功。
+    for _ in 0..2 {
+        leave_all_data(&app).await?;
+        for (table, count) in RESET_TABLES {
+            app.assert_database_count(table, count).await;
+        }
+        for _ in 0..2 {
+            app.command("demo:reset").await.assert_successful();
+            for (table, _) in RESET_TABLES {
+                app.assert_database_count(table, 0).await;
+            }
+            app.assert_database_count("users", 2).await;
+        }
+    }
+    Ok(())
+}
