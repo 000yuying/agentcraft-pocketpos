@@ -5,6 +5,7 @@ import { sessionRequest, type Cashier } from "./session";
 import UiDialog from "./components/ui/UiDialog.vue";
 import { assertEmptyCart, pendingHeldNotice, readHeldOrders, saveHeldOrder, takeHeldOrder, type HeldOrder } from "./heldOrders";
 import LoginPage from "./components/LoginPage.vue";
+import { publishCustomerDisplay } from "./customerDisplay";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
 const demo = ref<Demo | null>(null);
@@ -114,6 +115,7 @@ const money = (value: number) =>
     currency: "TWD",
     maximumFractionDigits: 0,
   }).format(value);
+publishCustomerDisplay(() => ({ signedIn: !!user.value, cart: cart.value, paid: paid.value, method: paymentMethod.value, receipt: lastReceipt.value }));
 function add(product: Product) {
   notice.value = ""; lastReceipt.value = null;
   const line = cart.value.find((item) => item.id === product.id);
