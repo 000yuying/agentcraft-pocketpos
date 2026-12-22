@@ -5,8 +5,25 @@ import { createServer } from 'vite';
 import ts from 'typescript';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { errorPages, pageForPath } from '../src/errorPages.ts';
+import { errorPages, pageForPath, withoutTrailingSlash } from '../src/errorPages.ts';
 import { checkSession } from '../src/sessionCheck.ts';
+import { roleLabels } from '../src/session.ts';
+
+test('客顯網址結尾有斜線也開客顯，不會落到收銀台或 404', async () => {
+  for (const path of ['/customer-display', '/customer-display/', '/customer-display//']) {
+    assert.equal(pageForPath(path), 'app'); assert.equal(withoutTrailingSlash(path), '/customer-display');
+  }
+  assert.equal(withoutTrailingSlash('/'), '/'); assert.equal(pageForPath('/customer-display/other'), '404');
+  const main = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /const pathname = withoutTrailingSlash\(window\.location\.pathname\)/);
+  assert.match(main, /if \(pathname === "\/customer-display"\)/);
+});
+
+test('老闆帳號登入後顯示老闆，不會誤標為收銀員', async () => {
+  assert.deepEqual(roleLabels, { owner: '老闆', manager: '店長', cashier: '收銀員' });
+  const source = await readFile(new URL('../src/App.vue', import.meta.url), 'utf8');
+  assert.equal(source.match(/\{\{ roleLabels\[user\.role\] \}\}/g)?.length, 2);
+});
 
 test('未知網址歸類為 404，既有首頁與登入保持可用', () => {
   for (const path of ['/', '/login', '/login/', '/index.html', '/customer-display']) assert.equal(pageForPath(path), 'app');

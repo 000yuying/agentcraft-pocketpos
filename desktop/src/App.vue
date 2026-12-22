@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { sessionRequest, type Cashier } from "./session";
+import { roleLabels, sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
@@ -329,7 +329,7 @@ onMounted(async () => {
       <button :aria-current="page === 'close' ? 'page' : undefined" @click="page = 'close'"><ClipboardCheck :stroke-width="1.8" aria-hidden="true" :size="22"/>日結</button>
       <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><Archive :stroke-width="1.8" aria-hidden="true" :size="22"/>備份還原</button>
       <button :disabled="busy" @click="showHeld">掛單清單（{{ heldReady ? heldOrders.length : '—' }}）</button>
-      <span class="role-badge">{{ user.role === "manager" ? "店長" : "收銀員" }}</span>
+      <span class="role-badge">{{ roleLabels[user.role] }}</span>
       <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><LogOut :stroke-width="1.8" aria-hidden="true" :size="22"/>登出</button>
     </nav>
     <main class="content" :inert="mobile && billOpen">
@@ -338,7 +338,7 @@ onMounted(async () => {
         <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><component :is="online ? Wifi : WifiOff" :size="16" :stroke-width="1.8" aria-hidden="true" />{{ online ? '已連線' : '離線中' }}</span>
         <span v-if="online" class="network-note">交易保存在此裝置，尚未同步正式後端</span>
         <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input ref="searchInput" v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
-        <span class="user">{{ user.name }}<small>{{ user.role === 'manager' ? '店長' : '收銀員' }}</small></span>
+        <span class="user">{{ user.name }}<small>{{ roleLabels[user.role] }}</small></span>
         <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme"><component :is="theme==='dark' ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
       </header>
       <section v-if="!online || reconnected" class="network-banner" :class="online ? 'is-online' : 'is-offline'" role="status">

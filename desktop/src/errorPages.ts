@@ -8,6 +8,8 @@ export const errorPages = {
 } satisfies Record<ErrorKind, { title: string; description: string }>;
 /** /customer-display 是客顯頁（POS-S049）；/index.html 供靜態檔與桌面版入口。 */
 const appPaths = ['/', '/index.html', '/login', '/customer-display'];
+/** 結尾多一個斜線視為同一頁；客顯若沒有比照處理，會在面向顧客的螢幕開出收銀台。 */
+export const withoutTrailingSlash = (path: string) => path.replace(/(.)\/+$/, '$1');
 export function pageForPath(path: string): 'app' | '404' {
-  return appPaths.includes(path.replace(/(.)\/+$/, '$1')) ? 'app' : '404';
+  return appPaths.includes(withoutTrailingSlash(path)) ? 'app' : '404';
 }
