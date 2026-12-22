@@ -99,3 +99,9 @@ Cargo／rustc 1.100.1（`~/.cargo/bin`），未安裝套件、未改 Cargo 相�
 ## 派工者驗收（2026-12-21）
 
 35 項測試、clippy、fmt 通過。未驗證：前端、並行壓力與人工驗收。
+
+## 審查修正（2026-12-23，PR #25）
+
+依 `backend/AGENTS.md` 的資源導向處理器規範，退款移到 `backend/src/http/handlers/pos_refunds.rs` 的 `store`；本工單其他處理器只用標準動作。網址、方法、請求與回應、權限、限流、OpenAPI 與測試均未變更。
+
+隔離編譯下 `cargo test --locked --jobs 3` 61 項通過、0 失敗；`cargo clippy --locked --jobs 3 --all-targets -- -D warnings`、`cargo fmt --check`、兩項規範檢查與 `git diff --check` 通過。

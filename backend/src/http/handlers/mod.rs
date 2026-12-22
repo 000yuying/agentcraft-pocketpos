@@ -1,5 +1,6 @@
 pub mod welcome;
 
+pub mod pos_refunds;
 pub mod pos_sessions;
 pub mod pos_transactions;
 

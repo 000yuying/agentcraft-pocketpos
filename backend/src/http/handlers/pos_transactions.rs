@@ -1,5 +1,4 @@
 use laravel::auth::Authenticated;
-use laravel::hash::Password;
 use laravel::prelude::*;
 
 use crate::{actions::pos_transactions, models::User, pos_sale::SaleLine};
@@ -27,16 +26,6 @@ pub struct Line {
     price: i64,
     #[validate(required, min_value(1), max_value(99))]
     quantity: i64,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct StoreRefund {
-    #[transform(lowercase)]
-    #[validate(required, max_length(255))]
-    manager_account: String,
-    #[validate(required)]
-    manager_password: Password,
 }
 
 /// 不認得或空白的篩選值一律忽略，回到預設。
@@ -88,14 +77,4 @@ pub async fn show(
     Params(id): Params<i64>,
 ) -> laravel::Result<Json<serde_json::Value>> {
     Ok(Json(pos_transactions::show(&user, id).await?))
-}
-
-pub async fn refund(
-    Authenticated(user): Authenticated<User>,
-    Params(id): Params<i64>,
-    Valid(input): Valid<StoreRefund>,
-) -> laravel::Result<Json<serde_json::Value>> {
-    Ok(Json(
-        pos_transactions::refund(&user, id, &input.manager_account, &input.manager_password).await?,
-    ))
 }
