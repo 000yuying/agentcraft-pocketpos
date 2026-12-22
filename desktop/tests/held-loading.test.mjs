@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 
+import { component } from './helpers/vue-component.mjs';
 const source = await readFile(new URL('../src/App.vue', import.meta.url), 'utf8');
 const body = source.match(/async function loadHeld\(\) \{([\s\S]*?)\n\}/)[1];
 function loader(ready = false) {
@@ -50,7 +51,10 @@ async function render(props) {
   const compiled=compileScript(descriptor,{id:'held-list',inlineTemplate:true});
   const code=ts.transpileModule(compiled.content,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText.replace(/from ["']vue["']/g,`from ${JSON.stringify(import.meta.resolve('vue'))}`);
   const {default:Component}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
-  return renderToString(createSSRApp({render:()=>h(Component,props)}));
+  const app = createSSRApp({render:()=>h(Component,props)});
+  app.component('UiState', (await import(await component('ui/UiState'))).default);
+  app.component('ListSkeleton', (await import(await component('ListSkeleton'))).default);
+  return renderToString(app);
 }
 test('清單模板載入中不顯示錯誤或重試，失敗才顯示；時間與摘要可辨識且不顯示 UUID',async()=>{
   const props={heldReady:true,heldOrders:[{id:'7e1a8fa0-8407-4816-b716-17c57c1a7517',createdAt:'2026-12-21T10:00:00Z',lines:[{name:'紅茶',quantity:2}]}],busy:false};
@@ -64,4 +68,17 @@ test('清單模板載入中不顯示錯誤或重試，失敗才顯示；時間�
   assert.match(failed,/role="alert" class="error">無法讀取/);
   assert.match(failed,/重試讀取掛單/); assert.match(failed,/紅茶 × 2/);
   const empty=await render({heldReady:false,heldOrders:[],heldLoading:true}); assert.doesNotMatch(empty,/尚無掛單/);
+});
+
+test('曾讀到 0 筆、再讀取失敗時只顯示錯誤與重試，不可顯示「尚無掛單」',async()=>{
+  const empty={heldReady:true,heldOrders:[],busy:false,heldLoading:false};
+  assert.match(await render(empty),/尚無掛單/);
+  const failed=await render({...empty,heldLoadError:'無法讀取'});
+  assert.match(failed,/role="alert" class="error">無法讀取/);
+  assert.match(failed,/重試讀取掛單/);
+  assert.doesNotMatch(failed,/尚無掛單/);
+});
+test('初次載入只顯示一次讀取文字（骨架），不重複播報',async()=>{
+  const html=await render({heldReady:false,heldOrders:[],heldLoading:true});
+  assert.equal(html.match(/>正在讀取掛單…</g).length,1);
 });

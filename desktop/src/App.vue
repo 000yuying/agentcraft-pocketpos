@@ -2,6 +2,8 @@
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { sessionRequest, type Cashier } from "./session";
+import ListSkeleton from "./components/ListSkeleton.vue";
+import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
 import { assertEmptyCart, pendingHeldNotice, readHeldOrders, saveHeldOrder, takeHeldOrder, type HeldOrder } from "./heldOrders";
 import ShiftClose from "./components/ShiftClose.vue";
@@ -95,7 +97,12 @@ function toggleTheme() {
   document.documentElement.dataset.theme = theme.value;
   try { localStorage.setItem("pocketpos-theme", theme.value); } catch { /* 儲存不可用時仍可切換。 */ }
 }
-function updateOnline() { online.value = navigator.onLine; paymentMethod.value = availableMethod(paymentMethod.value, online.value); }
+const reconnected = ref(false);
+const pageTitle = ref<HTMLElement | null>(null), searchInput = ref<HTMLInputElement | null>(null);
+// 提示或空狀態的按鈕按下後會消失，焦點要交給仍在畫面上的元素。
+async function dismissReconnected() { reconnected.value = false; await nextTick(); pageTitle.value?.focus(); }
+async function showAllProducts() { search.value = ""; category.value = "全部"; await nextTick(); searchInput.value?.focus(); }
+function updateOnline() { if (!online.value && navigator.onLine) reconnected.value = true; if (!navigator.onLine) reconnected.value = false; online.value = navigator.onLine; paymentMethod.value = availableMethod(paymentMethod.value, online.value); }
 window.addEventListener("online", updateOnline); window.addEventListener("offline", updateOnline);
 
 onUnmounted(() => { window.removeEventListener("online", updateOnline); window.removeEventListener("offline", updateOnline); });
@@ -162,15 +169,20 @@ async function retrieveHeld(id: string, cancel = false) {
   } catch (cause) { heldError.value = cause instanceof Error ? cause.message : "掛單操作失敗。"; }
   finally { busy.value = false; }
 }
+const receiptsLoading = ref(false), receiptsFailed = ref(false);
 async function load() {
+  if (receiptsLoading.value) return;
+  receiptsLoading.value = true;
   await loadHeld();
   try {
     receipts.value = await readReceipts();
     ready.value = true;
+    receiptsFailed.value = false;
     error.value = "";
   } catch (cause) {
+    receiptsFailed.value = true;
     error.value = cause instanceof Error ? cause.message : "本機儲存無法使用。";
-  }
+  } finally { receiptsLoading.value = false; }
 }
 async function checkout() {
   if (!user.value || busy.value || !ready.value || paymentMethod.value !== "cash") return;
@@ -227,7 +239,7 @@ async function restore(event: Event) {
 }
 onMounted(async () => {
   void loadDemo().then(value => { demo.value = value; });
-  try { user.value = (await sessionRequest("/pos-session")).user; if (user.value) { rememberSession(true); await load(); } }
+  try { user.value = (await sessionRequest("/pos-session")).user; if (user.value) { rememberSession(true); checking.value = false; await load(); } }
   catch { loginError.value = "請先啟動本機後端以驗證登入。"; }
   finally { checking.value = false; if (!user.value) history.replaceState(null, "", "/login"); }
 });
@@ -270,14 +282,19 @@ onMounted(async () => {
     </nav>
     <main class="content" :inert="mobile && billOpen">
       <header class="topbar">
-        <h1>{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : page === 'close' ? '交班日結' : '備份還原' }}</h1>
+        <h1 ref="pageTitle" tabindex="-1">{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : page === 'close' ? '交班日結' : '備份還原' }}</h1>
         <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><component :is="online ? Wifi : WifiOff" :size="16" :stroke-width="1.8" aria-hidden="true" />{{ online ? '已連線' : '離線中' }}</span>
-        <span class="network-note">{{ online ? '交易保存在此裝置，尚未同步正式後端' : '只能收現金，交易保存在此裝置' }}</span>
-        <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
+        <span v-if="online" class="network-note">交易保存在此裝置，尚未同步正式後端</span>
+        <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input ref="searchInput" v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
         <span class="user">{{ user.name }}<small>{{ user.role === 'manager' ? '店長' : '收銀員' }}</small></span>
         <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme"><component :is="theme==='dark' ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
       </header>
-      <p v-if="error && !billOpen" role="alert" class="error">{{ error }} <button v-if="!ready" @click="load">重試本機儲存</button></p>
+      <section v-if="!online || reconnected" class="network-banner" :class="online ? 'is-online' : 'is-offline'" role="status">
+        <component :is="online ? Wifi : WifiOff" :size="20" :stroke-width="1.8" aria-hidden="true" />
+        <div><strong>{{ online ? '瀏覽器已恢復連線' : '離線中 · 只能收現金' }}</strong><p v-if="online">不代表後端可用；交易仍僅保存在此裝置，尚未同步。</p><p v-else><span class="banner-detail">交易保存在此裝置，可繼續現金結帳。</span>請勿重新整理<span class="banner-detail">；備份與還原需連線驗權</span>。</p></div>
+        <button v-if="online" @click="dismissReconnected">知道了</button>
+      </section>
+      <p v-if="error && !billOpen" role="alert" class="error">{{ error }} <button v-if="!ready || receiptsFailed" @click="load">重試本機儲存</button></p>
       <p v-if="notice" role="status" class="success">{{ notice }}</p>
       <p v-if="heldReady && heldOrders.length" class="held-notice" role="status">{{ pendingHeldNotice(heldOrders.length) }} <button :disabled="busy" @click="showHeld">去結帳或取消</button></p>
       <p v-if="!heldReady && heldLoading" class="held-loading" role="status">正在讀取掛單…</p>
@@ -289,12 +306,13 @@ onMounted(async () => {
             <span class="photo"><img :src="productPhoto(product.id)" alt="" width="480" height="480" loading="lazy" decoding="async" /></span><span class="product-info"><strong>{{ product.name }}</strong><span class="price">{{ money(product.price) }}</span></span><span v-if="quantity(product.id)" class="quantity-badge" aria-hidden="true">{{ quantity(product.id) }}</span>
           </button>
         </section>
-        <div v-if="!filteredProducts.length" class="empty"><h2>找不到商品</h2><p>請換個關鍵字，或查看全部分類。</p><button @click="search = ''; category = '全部'">查看全部商品</button></div></div>
+        <UiState v-if="!filteredProducts.length" kind="empty" title="找不到商品" description="請換個關鍵字，或查看全部分類。" action="查看全部商品" @action="showAllProducts" /></div>
       </template>
       <ShiftClose v-else-if="page === 'close'" />
       <section v-else-if="page === 'history'" class="panel">
-        <h2>此裝置交易 · {{ receipts.length }} 筆</h2>
-        <div v-if="ready && !receipts.length" class="empty"><p>尚無交易，完成收款後可在這裡查閱。</p><button @click="page = 'checkout'">回收銀台開始第一筆</button></div>
+        <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
+        <ListSkeleton v-if="receiptsLoading && !ready" label="正在讀取此裝置交易…" />
+        <UiState v-if="ready && !receiptsLoading && !receiptsFailed && !receipts.length" kind="empty" title="尚無交易" description="完成收款後可在這裡查閱；只顯示此裝置的交易。" action="回收銀台開始第一筆" @action="page = 'checkout'" />
         <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
           <div class="row"><strong>{{ money(receipt.total) }}</strong><time :datetime="receipt.createdAt">{{ new Date(receipt.createdAt).toLocaleString('zh-TW') }}</time></div>
           <p>{{ receipt.lines.map(line => `${line.name} × ${line.quantity}`).join('、') }}</p>
@@ -306,8 +324,8 @@ onMounted(async () => {
         <h2>交易備份與還原</h2>
         <p>每次操作需連線確認店長權限。下載備份可在另一個瀏覽器還原；相同交易不重複匯入，編號相同但內容不同則整批取消，不覆寫原紀錄。</p>
         <p>最多 5 MiB、10,000 筆。匯出及還原均不代表正式後端已收件。</p>
-        <button :disabled="busy || !ready || !receipts.length" @click="backup">下載交易備份</button>
-        <label for="restore">還原交易備份（最多 5 MiB）</label><input id="restore" type="file" accept="application/json,.json" :disabled="busy || !ready" @change="restore" />
+        <button :disabled="!online || busy || !ready || !receipts.length" @click="backup">下載交易備份</button>
+        <label for="restore">還原交易備份（最多 5 MiB）</label><input id="restore" type="file" accept="application/json,.json" :disabled="!online || busy || !ready" @change="restore" />
         <p v-if="busy" aria-live="polite">正在還原交易，請稍候…</p>
       </section>
       <details class="about"><summary>關於此示範</summary><p>PocketPOS 本機收銀驗證版。交易僅存在此瀏覽器，尚未同步正式後端。不處理真實金流或發票；原生封裝、離線冷啟動與退款待驗證。</p></details>
@@ -359,8 +377,9 @@ onMounted(async () => {
       <p v-if="heldError" role="alert" class="error">{{ heldError }}</p>
       <p v-if="heldLoadError" role="alert" class="error">{{ heldLoadError }}</p>
       <button :disabled="busy || heldLoading" @click="loadHeld">{{ heldLoadError ? '重試讀取掛單' : '重新載入清單' }}</button>
-      <p class="held-loading" role="status" :aria-busy="heldLoading">{{ heldLoading ? '正在讀取掛單…' : ' ' }}</p>
-      <p v-if="heldReady && !heldOrders.length">尚無掛單</p>
+      <p class="held-loading" role="status" :aria-busy="heldLoading">{{ heldLoading && heldReady ? '正在讀取掛單…' : ' ' }}</p>
+      <ListSkeleton v-if="heldLoading && !heldReady" label="正在讀取掛單…" />
+      <UiState v-if="heldReady && !heldLoading && !heldLoadError && !heldOrders.length" kind="empty" title="尚無掛單" description="在收銀台加入商品後，可掛單暫存於此裝置。" action="回收銀台" @action="heldOpen = false; page = 'checkout'" />
       <article v-for="order in heldOrders" :key="order.id" class="receipt">
         <time :datetime="order.createdAt">{{ new Date(order.createdAt).toLocaleString('zh-TW') }}</time>
         <p>{{ order.lines.map(line => `${line.name} × ${line.quantity}`).join('、') }}</p>
