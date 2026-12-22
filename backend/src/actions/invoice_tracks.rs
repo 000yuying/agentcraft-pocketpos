@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::models::User;
 use crate::models::invoice_track::{InvoiceNumber, InvoiceTrack};
+use crate::permissions::{Permission, authorize};
 
 pub struct NewTrack<'a> {
     pub request_key: &'a str,
@@ -15,7 +16,7 @@ pub struct NewTrack<'a> {
 }
 
 pub async fn index(user: &User, low_threshold: Option<i64>) -> laravel::Result<Value> {
-    authorize_manager(user)?;
+    authorize(user, Permission::ManageInvoiceTracks)?;
     let tracks = db::query!("SELECT * FROM invoice_tracks ORDER BY id")
         .select_as::<InvoiceTrack>()
         .await?;
@@ -24,7 +25,7 @@ pub async fn index(user: &User, low_threshold: Option<i64>) -> laravel::Result<V
 }
 
 pub async fn store(user: &User, new: NewTrack<'_>) -> laravel::Result<Value> {
-    authorize_manager(user)?;
+    authorize(user, Permission::ManageInvoiceTracks)?;
     if new.end_number < new.start_number {
         return Err(invalid("end_number", "結束號碼不可小於起始號碼。"));
     }
@@ -138,13 +139,6 @@ pub async fn assign_number(user: &User, track_id: i64, request_key: &str) -> lar
         Ok(number_view(&saved, &track))
     })
     .await
-}
-
-fn authorize_manager(user: &User) -> laravel::Result<()> {
-    if user.role != "manager" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
 }
 
 fn invalid(field: &str, message: &str) -> laravel::Error {

@@ -260,7 +260,7 @@
       "delete": {
         "operationId": "destroyCategory",
         "summary": "刪除空分類（限 owner）",
-        "description": "目前帳號建立指令尚無 owner 角色（POS-S026），店長呼叫回 403。",
+        "description": "限老闆（owner），店長呼叫回 403。",
         "security": [
           {
             "SessionCookie": []
@@ -761,7 +761,7 @@
       "delete": {
         "operationId": "destroyProduct",
         "summary": "刪除商品與其價格紀錄（限 owner）",
-        "description": "目前帳號建立指令尚無 owner 角色（POS-S026），店長呼叫回 403。停售請改用 on_sale=false。",
+        "description": "限老闆（owner），店長呼叫回 403。停售請改用 on_sale=false。",
         "security": [
           {
             "SessionCookie": []
@@ -1859,7 +1859,7 @@
       "get": {
         "operationId": "listInvoiceTracks",
         "summary": "列出發票字軌與剩餘數量",
-        "description": "僅店長。剩餘＝結束號碼－下一個號碼＋1。提供 low_threshold 時，每個字軌的 low 為「剩餘張數嚴格小於門檻」；未提供則 low 為 null。門檻由呼叫端決定，後端不儲存也沒有預設值。low_threshold 不是非負整數時視為未提供。",
+        "description": "店長與老闆。剩餘＝結束號碼－下一個號碼＋1。提供 low_threshold 時，每個字軌的 low 為「剩餘張數嚴格小於門檻」；未提供則 low 為 null。門檻由呼叫端決定，後端不儲存也沒有預設值。low_threshold 不是非負整數時視為未提供。",
         "security": [
           {
             "SessionCookie": []
@@ -1904,7 +1904,7 @@
             }
           },
           "403": {
-            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "description": "已登入但角色不可操作（字軌管理限店長與老闆；領號限收銀員與店長）。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1918,7 +1918,7 @@
       "post": {
         "operationId": "storeInvoiceTrack",
         "summary": "匯入一段字軌號碼區間",
-        "description": "僅店長。記錄已取得的字軌與號碼區間，下一個號碼從起始號碼開始。相同 request_key 與相同內容重送回原字軌；內容不同、或與同字軌既有區間重疊回 409。號碼範圍 0～99999999 為假設，待人決定。",
+        "description": "店長與老闆。記錄已取得的字軌與號碼區間，下一個號碼從起始號碼開始。相同 request_key 與相同內容重送回原字軌；內容不同、或與同字軌既有區間重疊回 409。號碼範圍 0～99999999 為假設，待人決定。",
         "security": [
           {
             "SessionCookie": []
@@ -1964,7 +1964,7 @@
             }
           },
           "403": {
-            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "description": "已登入但角色不可操作（字軌管理限店長與老闆；領號限收銀員與店長）。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2068,7 +2068,7 @@
             }
           },
           "403": {
-            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "description": "已登入但角色不可操作（字軌管理限店長與老闆；領號限收銀員與店長）。",
             "content": {
               "application/json": {
                 "schema": {
