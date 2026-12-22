@@ -110,7 +110,7 @@
             }
           },
           "422": {
-            "description": "輸入驗證失敗，或帳號／密碼錯誤；未知帳號與錯誤密碼使用相同通用錯誤。",
+            "description": "輸入驗證失敗，或帳號／密碼錯誤；未知帳號、已停用帳號與錯誤密碼使用相同通用錯誤。",
             "content": {
               "application/json": {
                 "schema": {
@@ -254,7 +254,7 @@
       "get": {
         "operationId": "showOwnPermissions",
         "summary": "查詢目前使用者的角色與權限清單",
-        "description": "POS-S026。回傳登入者角色在預設權限表中每一項操作的權限。不修改任何資料。",
+        "description": "POS-S026。回傳登入者角色在預設權限表中每一項操作的權限。不修改任何資料。 以 PIN 登入時（POS-S036），「後台」分組一律為 denied。",
         "security": [
           {
             "SessionCookie": []
@@ -288,6 +288,473 @@
           },
           "403": {
             "description": "已登入但資料庫中的角色不是 cashier、manager、owner 之一。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-pin-session": {
+      "post": {
+        "operationId": "storePinSession",
+        "summary": "以 4 位數 PIN 登入收銀機",
+        "description": "POS-S036。收銀員與店長可用，老闆只能用帳號密碼。成功後與 /pos-session 共用同一種工作階段，查詢與登出沿用 GET／DELETE /pos-session。PIN 工作階段沒有「後台」分組的權限（店長亦同），需改用帳號密碼登入。錯誤次數存資料庫，重新啟動不歸零；登入成功、店長解鎖、重設 PIN 或 24 小時沒有再嘗試才重新計次。不要求既有登入，但必須通過 CSRF。",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PIN 正確；更換 Session ID 與 CSRF Token，清除錯誤次數。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatedSession"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "web 群組回應設定 Session 與 XSRF-TOKEN Cookie；登入、登出後須使用最新 Cookie。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PIN 格式不符（ValidationError，不計次），或帳號／PIN 不正確（PinRejected，計一次）。帳號不存在、未設定 PIN、不可用 PIN 的角色與已停用帳號，回應與 PIN 錯誤完全相同。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PinRejected"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "同一帳號連續錯 5 次（含第 5 次本身），PIN 登入暫停 5 分鐘；期間即使 PIN 正確也不放行，再試不延長鎖定。帳號不存在時同樣會鎖定。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinLocked"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "距離解除鎖定的秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "同一來源位址每分鐘超過五次 PIN 登入請求，與帳號鎖定（423）分開計算。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "可重試前的等待秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-staff/{user}/pin": {
+      "put": {
+        "operationId": "updateStaffPin",
+        "summary": "設定或重設員工 PIN",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；店長也可設定自己的 PIN。舊 PIN 與以舊 PIN 登入的工作階段立即失效，並解除鎖定；以帳號密碼登入的工作階段不受影響。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已重設；回應不含 PIN。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "對象已停用，或角色不可使用 PIN（老闆）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "不是 4 位數字，或四碼相同、連續遞增或遞減。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-staff/{user}/pin-lock": {
+      "delete": {
+        "operationId": "destroyStaffPinLock",
+        "summary": "解除員工的 PIN 鎖定",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；也可解除自己的鎖定。不更改 PIN；未鎖定時呼叫同樣成功，並清除已累計的錯誤次數。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已解除。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-staff/{user}/deactivation": {
+      "post": {
+        "operationId": "storeStaffDeactivation",
+        "summary": "停用員工",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；不能停用自己。停用後 PIN 與帳號密碼都不能登入，既有工作階段全部登出；重複呼叫不改變停用時間。未結班次保留，由店長處理。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已停用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "destroyStaffDeactivation",
+        "summary": "恢復已停用的員工",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；恢復後沿用原 PIN 與密碼，但停用前的工作階段不會恢復。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已恢復在職。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1092,7 +1559,7 @@
             "format": "date-time"
           }
         },
-        "description": "序列化 User 模型，不包含 password 與 remember_token。"
+        "description": "序列化 User 模型，不包含密碼、PIN、停用狀態與 remember_token。"
       },
       "Session": {
         "type": "object",
@@ -1516,6 +1983,143 @@
           }
         },
         "description": "目前固定採設計稿 POSRoles 的預設權限表；老闆調整權限尚未提供。前端只能用來決定畫面顯示，實際仍以各 API 檢查為準。"
+      },
+      "PinLogin": {
+        "type": "object",
+        "required": [
+          "email",
+          "pin"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "帳號或 email，去除前後空白及轉小寫；非強制 email 格式。"
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "writeOnly": true,
+            "description": "4 位數字，以字串傳送並保留開頭的 0。"
+          },
+          "_token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "選用的原始 CSRF Token；可取代標頭。"
+          }
+        }
+      },
+      "PinRejected": {
+        "type": "object",
+        "required": [
+          "message",
+          "errors",
+          "remaining_attempts"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "required": [
+              "pin"
+            ],
+            "properties": {
+              "pin": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "remaining_attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "鎖定前還可以再試的次數。"
+          }
+        }
+      },
+      "PinLocked": {
+        "type": "object",
+        "required": [
+          "message",
+          "locked_until"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "locked_until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdatePin": {
+        "type": "object",
+        "required": [
+          "pin"
+        ],
+        "properties": {
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "writeOnly": true,
+            "description": "新的 4 位數字；不可四碼相同，或連續遞增、遞減。"
+          },
+          "_token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "選用的原始 CSRF Token；可取代標頭。"
+          }
+        }
+      },
+      "StaffPinState": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "has_pin",
+          "pin_locked_until",
+          "deactivated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "has_pin": {
+            "type": "boolean",
+            "description": "是否已設定 PIN。"
+          },
+          "pin_locked_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "PIN 鎖定到期時間；未鎖定為 null。"
+          },
+          "deactivated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "停用時間；在職為 null。"
+          }
+        }
       }
     }
   }

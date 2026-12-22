@@ -5,7 +5,7 @@ use laravel::model::create;
 use crate::config::demo::{ACCOUNTS, Demo};
 use crate::models::User;
 
-/// 重置公開示範站：清除班次、班次現金交易、日結、所有帳號與登入 Session，重建店長與收銀員示範帳號。
+/// 重置公開示範站：清除 PIN 嘗試紀錄、班次、班次現金交易、日結、所有帳號與登入 Session，重建店長與收銀員示範帳號（不設定 PIN）。
 /// 收銀台畫面的交易紀錄仍存在訪客自己的瀏覽器，不受此指令影響。
 #[command("demo:reset")]
 pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
@@ -19,6 +19,7 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
         db::query!(tx, "DELETE FROM sessions").delete().await?;
+        db::query!(tx, "DELETE FROM pin_login_attempts").delete().await?;
         // 依外鍵順序：日結參照班次與帳號，班次交易參照班次，班次參照帳號。
         db::query!(tx, "DELETE FROM shift_closes").delete().await?;
         // 關班後的鎖定觸發器會擋下刪除該班交易；同一個資料庫交易內先清空關班時間解除鎖定，

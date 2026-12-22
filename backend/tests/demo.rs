@@ -179,3 +179,29 @@ async fn forwarded_header_ignored_without_trusted_proxy(app: Application) {
         "未信任代理時不可採信 X-Forwarded-For"
     );
 }
+
+#[laravel::test(app = demo_app)]
+async fn reset_clears_pins_lockouts_and_deactivation(app: Application) -> laravel::Result<()> {
+    app.command("demo:reset").await.assert_successful();
+    let cashier = User::first_where(User::email.eq("cashier@test.com")).await?.unwrap();
+    let (id, now) = (cashier.id, laravel::now());
+    let pin = laravel::hash::make("2580").await?;
+    laravel::db::query!("UPDATE users SET pin = {pin}, deactivated_at = {now} WHERE id = {id}")
+        .update()
+        .await?;
+    app.post("/pos-pin-session")
+        .json(json!({"email": "cashier@test.com", "pin": "2580"}))
+        .await
+        .assert_status(422);
+    app.assert_database_count("pin_login_attempts", 1).await;
+
+    app.command("demo:reset").await.assert_successful();
+    app.assert_database_count("pin_login_attempts", 0).await;
+    login(&app, "cashier@test.com").await.assert_ok();
+    // 示範帳號不預設 PIN，設計稿上的示範 PIN 不可直接登入。
+    app.assert_database_count("users", 2).await;
+    for user in User::query().get().await? {
+        assert!(user.pin.is_none(), "{} 不應預設 PIN", user.email);
+    }
+    Ok(())
+}
