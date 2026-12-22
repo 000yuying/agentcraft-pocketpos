@@ -165,6 +165,10 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 
 掛單讀取中改為中性狀態，讀取失敗才顯示錯誤與重試；重新讀取保留已顯示清單、筆數與主畫面提醒。清單改只顯示時間與品項摘要，UUID 保留於內部操作。新增 3 項回歸測試，前端 46 項測試、型別／正式建置、兩項規範及差異檢查通過；本輪未重跑瀏覽器或截圖驗收。保留既有未提交成果，未加依賴、commit／push。詳見 [POS-S052 交接](ai/POS-S052.md)；Portal 全域進度交派工者同步。
 
+## POS-S018 示範重置清除班次與日結（2026-12-22，待審查）
+
+依本人決定，`demo:reset` 改為在同一個資料庫交易內依外鍵順序清除日結、班次現金交易與班次，再清帳號與 Session；已關班的交易鎖定觸發器以「同交易內先清空關班時間」解除，不刪改觸發器。新增回歸測試：修正前重現 `FOREIGN KEY constraint failed ... DELETE FROM users`，修正後重置可重複執行、示範帳號可登入並重新開班，`/api/demo` 回應不變。後端 52 項測試、Clippy、fmt、兩項規範及差異檢查通過；README 示範站重置說明同步。未處理 #25、#26、#29 尚未合併的資料表，其追加清除順序與風險見 [交接](ai/POS-S018-reset.md)。未 commit／push／開 PR／部署；Portal 全域進度交派工者同步。
+
 ## POS-S028 後端員工打卡（2026-12-22，待審查）
 
 新增 `time_clock_events` 與 `POST／GET /pos-time-clock`、`GET /pos-time-clock/users/{user}`：上班、休息開始、休息結束、下班依狀態機檢查，紀錄只新增不修改；打卡時間記錄收銀機時鐘並另存伺服器收到時間；相同 request_key 重送冪等。`demo:reset` 先清打卡紀錄；另實測 develop 現有 POS-S018 班次已會使 `demo:reset` 外鍵失敗，本任務未改。全部 Rust 測試、Clippy（-D warnings）、fmt 與兩項規範檢查通過；未做前端、ShiftFlow 同步與真機驗證；ShiftFlow 同步、更正核准、休息限制、全店日期列表等列為待決定。未 commit／push／開 PR。詳見 [POS-S028 交接](ai/POS-S028.md)。
