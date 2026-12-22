@@ -1369,6 +1369,376 @@
           }
         }
       }
+    },
+    "/pos-transactions": {
+      "get": {
+        "operationId": "listTransactions",
+        "summary": "查詢交易紀錄",
+        "description": "收銀員只看得到自己的交易，店長看得到全部。依建立時間新到舊排序，每頁 50 筆。不認得或空白的查詢值一律忽略並使用預設值。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "交易編號開頭字串，或完全相同的交易總額。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "cash",
+                "card_or_mobile",
+                "refunded"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "符合條件的交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransactionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "storeTransaction",
+        "summary": "記錄一筆交易",
+        "description": "總額與找零由後端依明細計算。相同收銀員以相同 receipt_id 與內容重送回原紀錄；內容或收銀員不同回 409。建立時間為後端收件時間。商品名稱與單價採客戶端提供值（後端尚無商品主檔）。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePosTransaction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新建或重送的交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "receipt_id 已用於不同內容或其他收銀員。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-transactions/{transaction}": {
+      "get": {
+        "operationId": "showTransaction",
+        "summary": "取得交易明細",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "transaction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "交易明細。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "交易不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-transactions/{transaction}/refund": {
+      "post": {
+        "operationId": "refundTransaction",
+        "summary": "全額退款",
+        "description": "需另行驗證店長帳號密碼，不切換目前登入者；收銀員只能對自己的交易申請。只記錄退款，不串接金流（刷卡由刷卡機退刷）、不作廢發票、尚未計入日結。原交易內容不修改。每 IP、pos-refund bucket 每分鐘最多五次請求。同一位店長重送回原紀錄。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "transaction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePosRefund"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "含退款資料的交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "交易不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "已由另一位店長核准退款。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗，或店長帳號／密碼不正確（兩者使用相同訊息）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超過每 IP 每分鐘五次退款請求。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "可重試前的等待秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2080,6 +2450,250 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "PosLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "price",
+          "quantity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          }
+        }
+      },
+      "StorePosTransaction": {
+        "type": "object",
+        "required": [
+          "receipt_id",
+          "payment_method",
+          "paid",
+          "lines"
+        ],
+        "properties": {
+          "receipt_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "收銀台產生的交易編號，全域唯一。"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "mobile"
+            ]
+          },
+          "paid": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "實收；現金不可少於總額，信用卡與行動支付須等於總額。"
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PosLine"
+            },
+            "description": "商品 id 不可重複。"
+          }
+        }
+      },
+      "StorePosRefund": {
+        "type": "object",
+        "required": [
+          "manager_account",
+          "manager_password"
+        ],
+        "properties": {
+          "manager_account": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "店長帳號，去除前後空白及轉小寫。"
+          },
+          "manager_password": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        }
+      },
+      "PosRefund": {
+        "type": "object",
+        "required": [
+          "amount",
+          "approved_by",
+          "refunded_at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "approved_by": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "refunded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PosTransaction": {
+        "type": "object",
+        "required": [
+          "id",
+          "receipt_id",
+          "payment_method",
+          "total",
+          "paid",
+          "change",
+          "lines",
+          "cashier",
+          "created_at",
+          "refund"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "receipt_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "mobile"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "paid": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "change": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosLine"
+            }
+          },
+          "cashier": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PosRefund"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PosTransactionPage": {
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "per_page",
+          "total"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosTransaction"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "per_page": {
+            "type": "integer",
+            "const": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }

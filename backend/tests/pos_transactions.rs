@@ -1,0 +1,287 @@
+use app::models::User;
+use app::pos_sale::{MAX_AMOUNT, SaleError, SaleLine, calculate};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+
+const PASSWORD: &str = "test-password-only";
+
+async fn user(account: &str, role: &str) -> laravel::Result<User> {
+    create!(User {
+        name: account,
+        email: account,
+        role: role,
+        password: PASSWORD
+    })
+    .await
+}
+
+fn line(id: &str, price: i64, quantity: i64) -> SaleLine {
+    SaleLine {
+        id: id.into(),
+        name: id.into(),
+        price,
+        quantity,
+    }
+}
+
+fn sale(receipt_id: &str, method: &str, paid: i64) -> Value {
+    json!({"receipt_id": receipt_id, "payment_method": method, "paid": paid,
+        "lines": [{"id":"latte", "name":"拿鐵", "price":75, "quantity":2}]})
+}
+
+fn approval(account: &str, password: &str) -> Value {
+    json!({"manager_account": account, "manager_password": password})
+}
+
+async fn record(app: &Application, user: &User, body: Value) -> i64 {
+    let response = app.post("/pos-transactions").acting_as(user).json(body).await;
+    response.assert_ok();
+    response.json()["id"].as_i64().unwrap()
+}
+
+// 僅核對回應欄位與 OpenAPI 的 required 一致，不是完整的 schema 驗證。
+fn assert_required(name: &str, value: &Value) {
+    let spec: Value = serde_json::from_str(include_str!("../../docs/api/openapi.json")).unwrap();
+    let schema = &spec["components"]["schemas"][name];
+    let required: Vec<_> = schema["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    let mut actual: Vec<_> = value.as_object().unwrap().keys().map(String::as_str).collect();
+    let mut expected = required.clone();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected, "{name} 欄位與契約不一致");
+}
+
+#[test]
+fn totals_are_calculated_from_lines() {
+    let totals = calculate("cash", 200, &[line("a", 75, 2), line("b", 0, 1)]).unwrap();
+    assert_eq!((totals.total, totals.change), (150, 50));
+    assert_eq!(calculate("card", 75, &[line("a", 75, 1)]).unwrap().change, 0);
+}
+
+#[test]
+fn invalid_sales_are_rejected() {
+    use SaleError::*;
+    let one = [line("a", 75, 1)];
+    assert_eq!(calculate("point", 75, &one), Err(PaymentMethod));
+    assert_eq!(calculate("cash", 74, &one), Err(Paid));
+    assert_eq!(calculate("mobile", 100, &one), Err(Paid));
+    assert_eq!(calculate("cash", MAX_AMOUNT + 1, &one), Err(AmountOverflow));
+    assert_eq!(calculate("cash", 0, &[]), Err(Lines));
+    for lines in [
+        vec![line("a", -1, 1)],
+        vec![line("a", 1, 0)],
+        vec![line("a", 1, 100)],
+        vec![line("", 1, 1)],
+        vec![line("a", 1, 1), line("a", 1, 1)],
+    ] {
+        assert_eq!(calculate("cash", 1_000, &lines), Err(Lines));
+    }
+    assert_eq!(calculate("cash", 0, &[line("a", i64::MAX, 2)]), Err(AmountOverflow));
+    assert_eq!(calculate("cash", 0, &[line("a", MAX_AMOUNT, 2)]), Err(AmountOverflow));
+}
+
+#[laravel::test]
+async fn transactions_are_recorded_once(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let other = user("other", "cashier").await?;
+    let mut body = sale("r-1", "cash", 200);
+    body["total"] = json!(1);
+    let first = app.post("/pos-transactions").acting_as(&cashier).json(body).await;
+    first.assert_ok();
+    let saved = first.json();
+    assert_eq!(saved["total"], 150);
+    assert_eq!(saved["change"], 50);
+    assert_eq!(saved["refund"], Value::Null);
+    assert_eq!(saved["cashier"]["id"], cashier.id);
+    assert_required("PosTransaction", &saved);
+    let replay = app
+        .post("/pos-transactions")
+        .acting_as(&cashier)
+        .json(sale("r-1", "cash", 200))
+        .await;
+    replay.assert_ok();
+    assert_eq!(replay.json(), saved);
+    app.post("/pos-transactions")
+        .acting_as(&cashier)
+        .json(sale("r-1", "cash", 500))
+        .await
+        .assert_status(409);
+    app.post("/pos-transactions")
+        .acting_as(&other)
+        .json(sale("r-1", "cash", 200))
+        .await
+        .assert_status(409);
+    app.assert_database_count("pos_transactions", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_input_and_access_are_rejected(app: Application) -> laravel::Result<()> {
+    app.get("/pos-transactions")
+        .header("accept", "application/json")
+        .await
+        .assert_status(401);
+    let cashier = user("cashier", "cashier").await?;
+    let guest_role = user("viewer", "viewer").await?;
+    app.get("/pos-transactions")
+        .acting_as(&guest_role)
+        .await
+        .assert_status(403);
+    app.post("/pos-transactions")
+        .acting_as(&guest_role)
+        .json(sale("r", "cash", 200))
+        .await
+        .assert_status(403);
+    for body in [
+        json!({}),
+        sale("r", "point", 200),
+        sale("r", "cash", 149),
+        sale("r", "card", 200),
+        json!({"receipt_id":"r", "payment_method":"cash", "paid":10, "lines":[]}),
+    ] {
+        app.post("/pos-transactions")
+            .acting_as(&cashier)
+            .json(body)
+            .await
+            .assert_status(422);
+    }
+    app.get("/pos-transactions/999")
+        .acting_as(&cashier)
+        .await
+        .assert_status(404);
+    app.assert_database_count("pos_transactions", 0).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn queries_filter_and_respect_ownership(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let other = user("other", "cashier").await?;
+    let manager = user("manager", "manager").await?;
+    let cash = record(&app, &cashier, sale("aaa-1", "cash", 200)).await;
+    record(&app, &cashier, sale("bbb-2", "card", 150)).await;
+    let theirs = record(&app, &other, sale("ccc-3", "mobile", 150)).await;
+
+    let count = async |user: &User, query: &str| {
+        let response = app.get(format!("/pos-transactions{query}")).acting_as(user).await;
+        response.assert_ok();
+        response.json()["total"].as_i64().unwrap()
+    };
+    assert_eq!(count(&cashier, "").await, 2);
+    assert_eq!(count(&manager, "").await, 3);
+    assert_eq!(count(&manager, "?filter=cash").await, 1);
+    assert_eq!(count(&manager, "?filter=card_or_mobile").await, 2);
+    assert_eq!(count(&manager, "?filter=refunded").await, 0);
+    assert_eq!(count(&manager, "?filter=unknown").await, 3);
+    assert_eq!(count(&manager, "?q=ccc").await, 1);
+    assert_eq!(count(&manager, "?q=150").await, 3);
+    assert_eq!(count(&manager, "?q=nothing").await, 0);
+    assert_eq!(count(&cashier, "?q=ccc").await, 0);
+    assert_eq!(count(&manager, "?q=%27%20OR%201%3D1--").await, 0);
+
+    let list = app.get("/pos-transactions").acting_as(&manager).await;
+    assert_required("PosTransactionPage", &list.json());
+    assert_eq!(list.json()["data"][0]["id"], theirs);
+    let next = app.get("/pos-transactions?page=2").acting_as(&manager).await;
+    assert_eq!(next.json()["data"], json!([]));
+
+    app.get(format!("/pos-transactions/{cash}"))
+        .acting_as(&cashier)
+        .await
+        .assert_ok();
+    app.get(format!("/pos-transactions/{theirs}"))
+        .acting_as(&cashier)
+        .await
+        .assert_status(403);
+    app.post(format!("/pos-transactions/{theirs}/refund"))
+        .acting_as(&cashier)
+        .json(approval("manager", PASSWORD))
+        .await
+        .assert_status(403);
+    app.assert_database_count("pos_refunds", 0).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn refund_requires_manager_password_and_happens_once(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let manager = user("manager", "manager").await?;
+    user("second", "manager").await?;
+    let id = record(&app, &cashier, sale("r-1", "cash", 200)).await;
+    let path = format!("/pos-transactions/{id}/refund");
+
+    for body in [
+        json!({}),
+        approval("manager", "wrong-password"),
+        approval("cashier", PASSWORD),
+        approval("missing", PASSWORD),
+    ] {
+        app.post(&path).acting_as(&cashier).json(body).await.assert_status(422);
+    }
+    app.assert_database_count("pos_refunds", 0).await;
+
+    let refunded = app
+        .post(&path)
+        .acting_as(&cashier)
+        .json(approval("MANAGER", PASSWORD))
+        .await;
+    refunded.assert_ok();
+    let result = refunded.json();
+    assert_eq!(result["refund"]["amount"], 150);
+    assert_eq!(result["refund"]["approved_by"]["id"], manager.id);
+    assert_eq!(result["total"], 150);
+    assert_required("PosRefund", &result["refund"]);
+    let list = app.get("/pos-transactions?filter=refunded").acting_as(&cashier).await;
+    assert_eq!(list.json()["data"][0], result);
+    app.assert_database_count("pos_refunds", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn repeated_refunds_do_not_overwrite(app: Application) -> laravel::Result<()> {
+    let manager = user("manager", "manager").await?;
+    user("second", "manager").await?;
+    let id = record(&app, &manager, sale("r-1", "card", 150)).await;
+    let path = format!("/pos-transactions/{id}/refund");
+    let send = async |account: &str| {
+        app.post(&path)
+            .acting_as(&manager)
+            .json(approval(account, PASSWORD))
+            .await
+    };
+    let first = send("manager").await;
+    first.assert_ok();
+    let replay = send("manager").await;
+    replay.assert_ok();
+    assert_eq!(replay.json(), first.json());
+    send("second").await.assert_status(409);
+    app.assert_database_count("pos_refunds", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn refund_attempts_are_rate_limited(app: Application) -> laravel::Result<()> {
+    let manager = user("manager", "manager").await?;
+    let id = record(&app, &manager, sale("r-1", "cash", 200)).await;
+    let path = format!("/pos-transactions/{id}/refund");
+    for _ in 0..5 {
+        app.post(&path)
+            .acting_as(&manager)
+            .json(approval("manager", "wrong-password"))
+            .await
+            .assert_status(422);
+    }
+    app.post(&path)
+        .acting_as(&manager)
+        .json(approval("manager", PASSWORD))
+        .await
+        .assert_status(429);
+    app.assert_database_count("pos_refunds", 0).await;
+    Ok(())
+}

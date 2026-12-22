@@ -1,7 +1,7 @@
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::{pos_sessions, welcome};
+use crate::http::handlers::{pos_sessions, pos_transactions, welcome};
 use crate::http::handlers::{shift_closes, shift_transactions, shifts};
 
 pub fn routes(route: &mut Router) {
@@ -28,6 +28,13 @@ pub fn routes(route: &mut Router) {
     route.get("/pos-shifts/{shift}/end", crate::http::handlers::shift_ends::show);
 
     crate::routes::invoice_tracks::routes(route);
+
+    route.get("/pos-transactions", pos_transactions::index);
+    route.post("/pos-transactions", pos_transactions::store);
+    route.get("/pos-transactions/{transaction}", pos_transactions::show);
+    route
+        .post("/pos-transactions/{transaction}/refund", pos_transactions::refund)
+        .middleware(Throttle::per_minute(5).bucket("pos-refund"));
 
     route
         .fallback(async || laravel::abort(404))
