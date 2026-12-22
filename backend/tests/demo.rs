@@ -103,11 +103,79 @@ async fn reset_clears_demo_transactions_and_refunds(app: Application) -> laravel
         .await
         .assert_ok();
     app.assert_database_count("pos_refunds", 1).await;
+    leave_shift_data(&app).await?;
 
+    for _ in 0..2 {
+        app.command("demo:reset").await.assert_successful();
+        for table in ["pos_refunds", "pos_transactions", "shifts"] {
+            app.assert_database_count(table, 0).await;
+        }
+        app.assert_database_count("users", 2).await;
+    }
+    Ok(())
+}
+
+async fn login(app: &Application, email: &str) -> laravel::testing::TestResponse {
+    app.post("/pos-session")
+        .json(json!({"email": email, "password": PASSWORD}))
+        .await
+}
+
+/// 建立一個已關班（含日結與鎖定交易）與一個未關班的班次，模擬示範站訪客留下的後端資料。
+async fn leave_shift_data(app: &Application) -> laravel::Result<()> {
+    let cashier = User::query()
+        .filter(User::email.eq("cashier@test.com"))
+        .first()
+        .await?
+        .unwrap();
+    for (key, close) in [("closed-shift", true), ("open-shift", false)] {
+        let shift = app
+            .post("/pos-shifts")
+            .acting_as(&cashier)
+            .json(json!({"request_key": key, "opening_cash": 1_000}))
+            .await;
+        shift.assert_ok();
+        let shift = shift.json()["id"].as_i64().unwrap();
+        app.post(format!("/pos-shifts/{shift}/transactions"))
+            .acting_as(&cashier)
+            .json(json!({"request_key": "sale", "cash_amount": 300}))
+            .await
+            .assert_ok();
+        if close {
+            app.post(format!("/pos-shifts/{shift}/close"))
+                .acting_as(&cashier)
+                .json(json!({"counts": [{"denomination": 100, "quantity": 13}]}))
+                .await
+                .assert_ok();
+        }
+    }
+    app.assert_database_count("shifts", 2).await;
+    app.assert_database_count("shift_transactions", 2).await;
+    app.assert_database_count("shift_closes", 1).await;
+    Ok(())
+}
+
+#[laravel::test(app = demo_app)]
+async fn reset_clears_shifts_closes_and_locked_transactions(app: Application) -> laravel::Result<()> {
     app.command("demo:reset").await.assert_successful();
-    app.assert_database_count("pos_refunds", 0).await;
-    app.assert_database_count("pos_transactions", 0).await;
-    app.assert_database_count("users", 2).await;
+    leave_shift_data(&app).await?;
+    login(&app, "cashier@test.com").await.assert_ok();
+    for _ in 0..2 {
+        app.command("demo:reset").await.assert_successful();
+        app.assert_database_count("shift_closes", 0).await;
+        app.assert_database_count("shift_transactions", 0).await;
+        app.assert_database_count("shifts", 0).await;
+        app.assert_database_count("sessions", 0).await;
+        app.assert_database_count("users", 2).await;
+    }
+    for email in ["manager@test.com", "cashier@test.com"] {
+        login(&app, email).await.assert_ok();
+    }
+    // 重置後示範帳號可重新開班，舊的 request_key 不會被誤判為重送。
+    leave_shift_data(&app).await?;
+    let body: serde_json::Value = serde_json::from_str(&app.get("/api/demo").await.text()).unwrap();
+    assert_eq!(body["reset_minutes"], 60);
+    assert_eq!(body["password"], PASSWORD);
     Ok(())
 }
 
