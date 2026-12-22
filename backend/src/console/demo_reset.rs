@@ -19,6 +19,8 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
         db::query!(tx, "DELETE FROM sessions").delete().await?;
+        // 打卡紀錄以外鍵指向帳號，須先於帳號清除，否則重置會失敗。
+        db::query!(tx, "DELETE FROM time_clock_events").delete().await?;
         db::query!(tx, "DELETE FROM users").delete().await?;
         for (email, role, _) in ACCOUNTS {
             create!(User {

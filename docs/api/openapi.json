@@ -3,7 +3,7 @@
   "info": {
     "title": "PocketPOS 本機 JSON API",
     "version": "0.1.0",
-    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。\nPOS-S018：班次、最小現金交易與交班日結。所有金額為整數新臺幣，使用有號 64 位元範圍；應有現金＝期初備用金＋本班後端現金交易淨額。收銀員只可操作自己班次，店長可操作全部；建立班次一律歸目前登入者。日結以班次為單位，沒有自動換日、截止時間或差額禁止門檻。"
+    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。\nPOS-S018：班次、最小現金交易與交班日結。所有金額為整數新臺幣，使用有號 64 位元範圍；應有現金＝期初備用金＋本班後端現金交易淨額。收銀員只可操作自己班次，店長可操作全部；建立班次一律歸目前登入者。日結以班次為單位，沒有自動換日、截止時間或差額禁止門檻。\nPOS-S028：員工打卡。打卡時間以收銀機時鐘為準並記錄機台編號，伺服器另存收到時間；紀錄只新增不修改。只打卡不登入收銀也不開錢櫃。上班／休息／下班的順序由後端檢查；班表同步、休息時限、打卡更正與核准尚未定案，不在此契約內。"
   },
   "servers": [
     {
@@ -941,6 +941,215 @@
           }
         }
       }
+    },
+    "/pos-time-clock": {
+      "post": {
+        "operationId": "storeTimeClockEvent",
+        "summary": "員工打卡",
+        "description": "歸屬目前登入者；只新增、不可修改或刪除，更正流程另案。狀態順序：上班 → 休息開始 → 休息結束 → 下班（休息中不可直接下班；下班後可再上班）。相同 request_key 與相同內容重送回原紀錄（200）；內容不同回 409。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreTimeClockEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；重送成功亦回 200。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeClockEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不支援，或收銀員查看他人紀錄。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "目前狀態不能執行此打卡，或重送的 request_key 對應到不同內容。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF 驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗；打卡種類不明、機台編號過長，或打卡時間早於上一筆。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "showTimeClock",
+        "summary": "查看自己的打卡狀態與紀錄",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeClockStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不支援，或收銀員查看他人紀錄。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-time-clock/users/{user}": {
+      "get": {
+        "operationId": "showUserTimeClock",
+        "summary": "店長查看指定帳號的打卡狀態與紀錄",
+        "description": "收銀員只能查自己的編號（回 200），查他人回 403；店長可查任何存在的帳號。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "description": "帳號編號。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeClockStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不支援，或收銀員查看他人紀錄。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "帳號不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1380,6 +1589,154 @@
           },
           "reconciliation": {
             "$ref": "#/components/schemas/Reconciliation"
+          }
+        }
+      },
+      "TimeClockEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "request_key",
+          "kind",
+          "device_code",
+          "occurred_at",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "request_key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "clock_in",
+              "break_start",
+              "break_end",
+              "clock_out"
+            ],
+            "description": "clock_in 上班、break_start 休息開始、break_end 休息結束、clock_out 下班。"
+          },
+          "device_code": {
+            "type": "string",
+            "description": "收銀機編號，例如 POS-01。"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "收銀機時鐘記錄的打卡時間（微秒精度）。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "伺服器收到的時間。"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StoreTimeClockEvent": {
+        "type": "object",
+        "required": [
+          "request_key",
+          "kind",
+          "device_code",
+          "occurred_at"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "用戶端產生的重送識別字串；同一帳號內唯一。"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "clock_in",
+              "break_start",
+              "break_end",
+              "clock_out"
+            ]
+          },
+          "device_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "收銀機時鐘的打卡時間，離線補送時為當時時間。不得早於該帳號上一筆打卡。"
+          }
+        }
+      },
+      "TimeClockStatus": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "state",
+          "allowed_actions",
+          "completed_work_seconds",
+          "events"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "working",
+              "on_break"
+            ],
+            "description": "依事件重放得到的目前狀態。"
+          },
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "clock_in",
+                "break_start",
+                "break_end",
+                "clock_out"
+              ]
+            },
+            "description": "此狀態下可送出的打卡種類。"
+          },
+          "completed_work_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807,
+            "description": "已完成班段（上班到下班）的工時秒數，已扣除休息；進行中的班段不計。不含排班、加班或四捨五入規則。"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeClockEvent"
+            },
+            "description": "依打卡時間與編號遞增的全部紀錄；尚無日期範圍篩選。"
           }
         }
       }

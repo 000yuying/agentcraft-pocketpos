@@ -115,3 +115,23 @@ async fn forwarded_header_ignored_without_trusted_proxy(app: Application) {
         "未信任代理時不可採信 X-Forwarded-For"
     );
 }
+
+#[laravel::test(app = demo_app)]
+async fn reset_clears_time_clock_events_before_users(app: Application) -> laravel::Result<()> {
+    let cashier = User::factory().create().await?;
+    app.post("/pos-time-clock")
+        .acting_as(&cashier)
+        .json(
+            json!({"request_key": "demo", "kind": "clock_in", "device_code": "POS-01",
+            "occurred_at": "2026-12-22T07:00:00Z"}),
+        )
+        .await
+        .assert_ok();
+    app.assert_database_count("time_clock_events", 1).await;
+    // 外鍵指向帳號：若沒先清打卡紀錄，刪帳號會使重置失敗。
+    app.command("demo:reset").await.assert_successful();
+    app.assert_database_count("time_clock_events", 0).await;
+    app.assert_database_count("users", 2).await;
+    app.command("demo:reset").await.assert_successful();
+    Ok(())
+}
