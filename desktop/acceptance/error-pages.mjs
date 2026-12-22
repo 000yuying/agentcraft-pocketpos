@@ -90,6 +90,20 @@ try {
       assert.equal(await page.locator('.error-page').count(), 0);
       await context.close();
     }
+    { // 重試中返回登入頁，較慢的 500 回來後不可換掉登入表單。
+      const { context, page, server } = await open(width, theme, '/', 500);
+      await heading(page, titles[500]).waitFor();
+      server.mode = 'slow500';
+      const late = page.waitForResponse('**/pos-session');
+      await page.getByRole('button', { name: '重新整理' }).press('Enter');
+      await page.getByRole('button', { name: '回到登入頁' }).press('Enter');
+      await page.locator('.pin-login').waitFor();
+      await late;
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('.error-page').count(), 0);
+      assert.equal(await page.locator('.pin-login').count(), 1);
+      await context.close();
+    }
     { // 連不上：停在登入頁並可重新確認，不顯示 500。
       const { context, page, server } = await open(width, theme, '/', 'down');
       await page.getByRole('alert').filter({ hasText: '連不上伺服器' }).waitFor();

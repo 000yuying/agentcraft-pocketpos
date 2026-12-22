@@ -33,13 +33,18 @@ function focusWorkspace() {
   const heading = document.querySelector<HTMLElement>(".topbar h1");
   if (heading) { heading.tabIndex = -1; heading.focus(); }
 }
+// 只有最後一次檢查的結果有效：使用者返回、登入、登出或重新檢查後，較舊的結果一律丟棄。
+let sessionSequence = 0;
+function discardSessionCheck() { sessionSequence++; sessionRetrying.value = false; sessionRetryFailed.value = false; }
 async function verifySession(retry = false) {
-  if (sessionRetrying.value) return;
+  if (sessionRetrying.value || loginBusy.value) return;
+  const sequence = ++sessionSequence;
   if (retry) { sessionRetrying.value = true; sessionRetryFailed.value = false; }
   const outcome = await checkSession();
+  if (sequence !== sessionSequence) return;
   sessionRetrying.value = false;
-  // 重試期間若已用帳號密碼登入，忽略較舊的檢查結果。
-  if (user.value || loginBusy.value) return;
+  // 收銀畫面開啟後，任何檢查結果都不可把它換掉。
+  if (user.value) return;
   checking.value = false;
   if (outcome.state === "error") {
     sessionRetryFailed.value = retry && sessionProblem.value === outcome.kind;
@@ -63,6 +68,7 @@ async function verifySession(retry = false) {
   await load();
 }
 async function leaveErrorPage() {
+  discardSessionCheck();
   sessionProblem.value = null;
   loginError.value = "尚未確認登入狀態，可重新確認或直接登入。"; canRecheck.value = true;
   history.replaceState(null, "", "/login");
@@ -71,6 +77,7 @@ async function leaveErrorPage() {
 async function login() {
   if (loginBusy.value) return;
   loginBusy.value = true; loginError.value = "";
+  discardSessionCheck();
   try {
     await sessionRequest("/pos-session");
     user.value = (await sessionRequest("/pos-session", "POST", { email: account.value.trim().toLowerCase(), password: password.value })).user;
@@ -81,6 +88,7 @@ async function login() {
   finally { password.value = ""; loginBusy.value = false; }
 }
 async function logout() {
+  discardSessionCheck();
   heldOpen.value = false; heldOrders.value = []; heldReady.value = false;
   loginError.value = ""; canRecheck.value = false; error.value = ""; notice.value = "";
   lastReceipt.value = null; paymentMethod.value = "cash"; billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
