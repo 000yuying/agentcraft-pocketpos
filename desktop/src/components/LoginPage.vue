@@ -5,12 +5,16 @@ import { editPin, pinLogin, pinUnavailableMessage, type PinFailure } from '../pi
 import PinFeedback from './PinFeedback.vue';
 // 錯誤只接受未來後端回傳；本版不產生驗證結果或鎖定次數。
 const failure = ref<PinFailure | null>(null);
-defineProps<{ dark: boolean; error: string }>();
-const emit = defineEmits<{ theme: []; clearPassword: [] }>();
+const props = defineProps<{ dark: boolean; error: string; canRetry?: boolean; retrying?: boolean }>();
+const emit = defineEmits<{ theme: []; clearPassword: []; retry: [] }>();
+const retryButton = ref<HTMLButtonElement | null>(null);
 const data = pinLogin.load();
 const accountMode = ref(matchMedia('(max-width:639px)').matches);
 const pin = ref(''), forgot = ref(false), now = ref(new Date());
 const title = ref<HTMLElement | null>(null);
+defineExpose({ focusTitle: () => title.value?.focus(), focusRetry: () => retryButton.value?.focus() });
+// 重試中保留焦點，因此只擋重複送出、不停用按鈕。
+function retry() { if (!props.retrying) emit('retry'); }
 const time = computed(() => now.value.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }));
 const date = computed(() => now.value.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' }));
 let timer: ReturnType<typeof setInterval>;
@@ -54,6 +58,8 @@ function pinKeys(event: KeyboardEvent) {
       <div class="login-entry-inner">
         <h1 :id="accountMode ? 'account-title' : 'pin-title'" ref="title" tabindex="-1">{{ accountMode ? '收銀員登入' : '輸入 4 位數 PIN' }}</h1>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <button v-if="canRetry" ref="retryButton" type="button" class="session-retry" :aria-disabled="retrying || undefined" :aria-busy="retrying || undefined" @click="retry">重新確認登入狀態</button>
+        <p v-if="canRetry" class="session-retry-status" role="status">{{ retrying ? '正在重新連線…' : '' }}</p>
         <div v-if="accountMode" class="account-entry"><slot /></div>
         <div v-else class="pin-entry" @keydown="pinKeys">
           <p id="pin-availability" class="login-note">{{ pinUnavailableMessage }}</p>
@@ -99,6 +105,8 @@ function pinKeys(event: KeyboardEvent) {
 .pin-keypad { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ac-s3); margin-bottom:var(--ac-s6); }
 .pin-keypad button { height:var(--ac-s16); background:var(--ac-key); border:0; box-shadow:var(--ac-key-shadow); font-size:var(--ac-text-xl); border-radius:var(--ac-r4); }
 .login-mode { width:100%; }
+.session-retry { width:100%; min-height:44px; }
+.session-retry-status { min-height:1.7em; margin:var(--ac-s2) 0; color:var(--ac-text-muted); }
 @media (max-width:1100px) { .login-context { padding:var(--ac-s6); gap:var(--ac-s4); } .login-entry { padding:var(--ac-s6); } }
 @media (max-width:639px) { .pin-login { display:flex; flex-direction:column; } .login-context { padding:var(--ac-s4); gap:var(--ac-s3); border-right:0; border-bottom:var(--ac-line) solid var(--ac-border); } .login-clock time { font-size:var(--ac-text-2xl); } .login-context section,.login-context>.login-note { display:none; } .login-entry { padding:var(--ac-s6) var(--ac-s4); } }
 </style>
