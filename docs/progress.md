@@ -168,3 +168,7 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 ## POS-S018 示範重置清除班次與日結（2026-12-22，待審查）
 
 依本人決定，`demo:reset` 改為在同一個資料庫交易內依外鍵順序清除日結、班次現金交易與班次，再清帳號與 Session；已關班的交易鎖定觸發器以「同交易內先清空關班時間」解除，不刪改觸發器。新增回歸測試：修正前重現 `FOREIGN KEY constraint failed ... DELETE FROM users`，修正後重置可重複執行、示範帳號可登入並重新開班，`/api/demo` 回應不變。後端 52 項測試、Clippy、fmt、兩項規範及差異檢查通過；README 示範站重置說明同步。未處理 #25、#26、#29 尚未合併的資料表，其追加清除順序與風險見 [交接](ai/POS-S018-reset.md)。未 commit／push／開 PR／部署；Portal 全域進度交派工者同步。
+
+## POS-S034 後端未日結不能關班（2026-12-22，待審查）
+
+新增關班 API：`POST /pos-shifts/{shift}/end` 僅在已日結時寫入關班紀錄，未日結回 409；`GET` 回傳關班前檢查。含 migration、資料庫 trigger、OpenAPI 與 4 項測試；後端 56 項測試、Clippy、fmt 通過。擴充既有 demo 回歸測試，修正前重現關班後重置的 `FOREIGN KEY constraint failed ... DELETE FROM shifts`；同交易內先清除 `shift_ends` 後，連續重置兩次成功，關班紀錄歸零、兩個示範帳號可登入並重新開班，README 同步更新。掛單、發票上傳與店長強制關班不在後端資料中，列為待決定。Portal 全域索引交派工者同步。詳見 [POS-S034 交接](ai/POS-S034.md)。

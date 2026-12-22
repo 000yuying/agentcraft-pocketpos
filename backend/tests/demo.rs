@@ -87,7 +87,7 @@ async fn login(app: &Application, email: &str) -> laravel::testing::TestResponse
         .await
 }
 
-/// 建立一個已關班（含日結與鎖定交易）與一個未關班的班次，模擬示範站訪客留下的後端資料。
+/// 建立一個已日結並關班（含鎖定交易）與一個未日結的班次，模擬示範站訪客留下的後端資料。
 async fn leave_shift_data(app: &Application) -> laravel::Result<()> {
     let cashier = User::query()
         .filter(User::email.eq("cashier@test.com"))
@@ -113,11 +113,16 @@ async fn leave_shift_data(app: &Application) -> laravel::Result<()> {
                 .json(json!({"counts": [{"denomination": 100, "quantity": 13}]}))
                 .await
                 .assert_ok();
+            app.post(format!("/pos-shifts/{shift}/end"))
+                .acting_as(&cashier)
+                .await
+                .assert_ok();
         }
     }
     app.assert_database_count("shifts", 2).await;
     app.assert_database_count("shift_transactions", 2).await;
     app.assert_database_count("shift_closes", 1).await;
+    app.assert_database_count("shift_ends", 1).await;
     Ok(())
 }
 
@@ -128,6 +133,7 @@ async fn reset_clears_shifts_closes_and_locked_transactions(app: Application) ->
     login(&app, "cashier@test.com").await.assert_ok();
     for _ in 0..2 {
         app.command("demo:reset").await.assert_successful();
+        app.assert_database_count("shift_ends", 0).await;
         app.assert_database_count("shift_closes", 0).await;
         app.assert_database_count("shift_transactions", 0).await;
         app.assert_database_count("shifts", 0).await;
