@@ -188,3 +188,7 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 ### POS-S020 併入 develop 與示範重置修正（2026-12-21）
 
 併入含 POS-S018、POS-S052 的 develop。`demo:reset` 改為一併清除交易與退款；開過班次後重置仍會失敗（POS-S018-C007 待決定）。`cargo test` 60 項、Clippy、fmt、兩項規範與差異檢查通過。未 push、未合併。詳見 [POS-S020 交接](ai/POS-S020.md)。
+
+## POS-S026 後端三種角色權限（2026-12-22，待審查）
+
+新增老闆（owner）角色與固定權限表（照設計稿 POSRoles 預設值，17 項），提供 `permissions::authorize` 給後續功能使用，以及 `GET /pos-permissions` 查詢登入者權限；`users:create` 可建立 owner。既有 `/pos-manager`、班次 API 與示範帳號行為未改（老闆目前仍被拒，待本人決定）。後端測試 60 項、Clippy、fmt 與兩項規範檢查通過；未做人工驗收，未 commit／push。權限表、受影響端點與待決定事項見 [POS-S026 交接](ai/POS-S026.md)；Portal 全域進度交派工者同步。

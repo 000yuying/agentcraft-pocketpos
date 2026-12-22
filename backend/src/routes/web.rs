@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/pos-session", pos_sessions::destroy);
     route.get("/pos-manager", pos_sessions::manager);
     route.get("/pos-protected", pos_sessions::protected);
+    route.get("/pos-permissions", crate::http::handlers::pos_permissions::show);
 
     route.post("/pos-shifts", shifts::store);
     route.get("/pos-shifts/{shift}", shifts::show);

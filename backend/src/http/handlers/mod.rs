@@ -7,6 +7,7 @@ pub mod api_docs;
 
 pub mod demo;
 pub mod pos_categories;
+pub mod pos_permissions;
 pub mod pos_products;
 pub mod shift_closes;
 pub mod shift_ends;
