@@ -192,3 +192,7 @@ AGENTS.md 新增精簡版「UI 元件與圖示規範」：引用共用工程規�
 ## POS-S026 後端三種角色權限（2026-12-22，待審查）
 
 新增老闆（owner）角色與固定權限表（照設計稿 POSRoles 預設值，17 項），提供 `permissions::authorize` 給後續功能使用，以及 `GET /pos-permissions` 查詢登入者權限；`users:create` 可建立 owner。既有 `/pos-manager`、班次 API 與示範帳號行為未改（老闆目前仍被拒，待本人決定）。後端測試 60 項、Clippy、fmt 與兩項規範檢查通過；未做人工驗收，未 commit／push。權限表、受影響端點與待決定事項見 [POS-S026 交接](ai/POS-S026.md)；Portal 全域進度交派工者同步。
+
+## POS-S028 後端員工打卡（2026-12-22，待審查）
+
+新增 `time_clock_events` 與 `POST／GET /pos-time-clock`、`GET /pos-time-clock/users/{user}`：上班、休息開始、休息結束、下班依狀態機檢查，紀錄只新增不修改；打卡時間記錄收銀機時鐘並另存伺服器收到時間；相同 request_key 重送冪等。`demo:reset` 先清打卡紀錄；另實測 develop 現有 POS-S018 班次已會使 `demo:reset` 外鍵失敗，本任務未改。全部 Rust 測試、Clippy（-D warnings）、fmt 與兩項規範檢查通過；未做前端、ShiftFlow 同步與真機驗證；ShiftFlow 同步、更正核准、休息限制、全店日期列表等列為待決定。未 commit／push／開 PR。詳見 [POS-S028 交接](ai/POS-S028.md)。
