@@ -36,6 +36,8 @@ pub fn routes(route: &mut Router) {
         .post("/pos-transactions/{transaction}/refund", pos_transactions::refund)
         .middleware(Throttle::per_minute(5).bucket("pos-refund"));
 
+    crate::routes::catalog::routes(route);
+
     route
         .fallback(async || laravel::abort(404))
         .without_middleware::<PreventRequestForgery>();

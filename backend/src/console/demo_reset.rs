@@ -5,7 +5,7 @@ use laravel::model::create;
 use crate::config::demo::{ACCOUNTS, Demo};
 use crate::models::User;
 
-/// 重置公開示範站：清除交易與退款、班次、班次現金交易、日結、關班、所有帳號與登入 Session，重建店長與收銀員示範帳號。
+/// 重置公開示範站：清除交易與退款、後台商品資料、班次、班次現金交易、日結、關班、所有帳號與登入 Session，重建店長與收銀員示範帳號。
 /// 收銀台畫面的交易紀錄仍存在訪客自己的瀏覽器，不受此指令影響。
 #[command("demo:reset")]
 pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
@@ -24,6 +24,10 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
         // 依外鍵順序：退款參照交易與帳號，交易參照帳號。
         db::query!(tx, "DELETE FROM pos_refunds").delete().await?;
         db::query!(tx, "DELETE FROM pos_transactions").delete().await?;
+        // 依外鍵順序清除後台商品資料，之後才能刪除帳號。
+        db::query!(tx, "DELETE FROM pos_product_prices").delete().await?;
+        db::query!(tx, "DELETE FROM pos_products").delete().await?;
+        db::query!(tx, "DELETE FROM pos_categories").delete().await?;
         // 依外鍵順序：關班與日結參照班次與帳號，班次交易參照班次，班次參照帳號。
         db::query!(tx, "DELETE FROM shift_ends").delete().await?;
         db::query!(tx, "DELETE FROM shift_closes").delete().await?;
