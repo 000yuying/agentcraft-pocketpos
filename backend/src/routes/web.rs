@@ -24,6 +24,8 @@ pub fn routes(route: &mut Router) {
     );
     route.post("/pos-shifts/{shift}/close", shift_closes::store);
     route.get("/pos-shifts/{shift}/close", shift_closes::show);
+    route.post("/pos-shifts/{shift}/end", crate::http::handlers::shift_ends::store);
+    route.get("/pos-shifts/{shift}/end", crate::http::handlers::shift_ends::show);
 
     crate::routes::invoice_tracks::routes(route);
 
