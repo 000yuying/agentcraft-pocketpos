@@ -18,6 +18,8 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let password = password.to_owned();
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
+        db::query!(tx, "DELETE FROM invoice_numbers").delete().await?;
+        db::query!(tx, "DELETE FROM invoice_tracks").delete().await?;
         db::query!(tx, "DELETE FROM sessions").delete().await?;
         db::query!(tx, "DELETE FROM users").delete().await?;
         for (email, role, _) in ACCOUNTS {
