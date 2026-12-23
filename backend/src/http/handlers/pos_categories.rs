@@ -11,13 +11,6 @@ pub struct SaveCategory {
     name: String,
 }
 
-#[laravel::input]
-#[validate(authenticated)]
-pub struct ReorderCategories {
-    #[validate(required)]
-    category_ids: Vec<i64>,
-}
-
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<Category>>> {
     Ok(Json(catalog::categories(&user).await?))
 }
@@ -35,13 +28,6 @@ pub async fn update(
     Valid(input): Valid<SaveCategory>,
 ) -> laravel::Result<Json<Category>> {
     Ok(Json(catalog::rename_category(&user, id, &input.name).await?))
-}
-
-pub async fn reorder(
-    Authenticated(user): Authenticated<User>,
-    Valid(input): Valid<ReorderCategories>,
-) -> laravel::Result<Json<Vec<Category>>> {
-    Ok(Json(catalog::reorder_categories(&user, &input.category_ids).await?))
 }
 
 pub async fn destroy(
