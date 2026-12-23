@@ -3,7 +3,7 @@
   "info": {
     "title": "PocketPOS 本機 JSON API",
     "version": "0.1.0",
-    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。\nPOS-S018：班次、最小現金交易與交班日結。所有金額為整數新臺幣，使用有號 64 位元範圍；應有現金＝期初備用金＋本班後端現金交易淨額。收銀員只可操作自己班次，店長可操作全部；建立班次一律歸目前登入者。日結以班次為單位，沒有自動換日、截止時間或差額禁止門檻。"
+    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。\nPOS-S018：班次、最小現金交易與交班日結。所有金額為整數新臺幣，使用有號 64 位元範圍；應有現金＝期初備用金＋本班後端現金交易淨額。收銀員只可操作自己班次，店長可操作全部；建立班次一律歸目前登入者。日結以班次為單位，沒有自動換日、截止時間或差額禁止門檻。\nPOS-S044：發票字軌號碼區間匯入、領號與剩餘數量。僅管理已取得的字軌號碼，不串接財政部、不開立發票。提醒門檻不由後端決定，由查詢參數 low_threshold 帶入。"
   },
   "servers": [
     {
@@ -1311,6 +1311,271 @@
           }
         }
       }
+    },
+    "/pos-invoice-tracks": {
+      "get": {
+        "operationId": "listInvoiceTracks",
+        "summary": "列出發票字軌與剩餘數量",
+        "description": "僅店長。剩餘＝結束號碼－下一個號碼＋1。提供 low_threshold 時，每個字軌的 low 為「剩餘張數嚴格小於門檻」；未提供則 low 為 null。門檻由呼叫端決定，後端不儲存也沒有預設值。low_threshold 不是非負整數時視為未提供。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "low_threshold",
+            "in": "query",
+            "required": false,
+            "description": "提醒門檻（張）。",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0,
+              "maximum": 9223372036854775807
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceTrackList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "storeInvoiceTrack",
+        "summary": "匯入一段字軌號碼區間",
+        "description": "僅店長。記錄已取得的字軌與號碼區間，下一個號碼從起始號碼開始。相同 request_key 與相同內容重送回原字軌；內容不同、或與同字軌既有區間重疊回 409。號碼範圍 0～99999999 為假設，待人決定。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreInvoiceTrack"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；重送成功亦回 200。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceTrack"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "重送的識別字串對應到不同內容，或號碼區間與同字軌既有區間重疊。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF 驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗，或結束號碼小於起始號碼。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-invoice-tracks/{track}/numbers": {
+      "post": {
+        "operationId": "storeInvoiceNumber",
+        "summary": "從字軌領下一個號碼",
+        "description": "收銀員與店長皆可。以交易鎖保證號碼不重複、不跳號；相同 request_key 重送回同一個號碼。號碼用完回 409。尚未與任何發票或交易綁定；作廢、跳號、退回號碼等規則待人決定。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "track",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "description": "字軌編號。"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreInvoiceNumber"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；重送成功亦回 200。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceNumber"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "字軌不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "此字軌號碼已用完。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF 驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1994,6 +2259,206 @@
           "total": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "StoreInvoiceTrack": {
+        "type": "object",
+        "required": [
+          "request_key",
+          "track",
+          "start_number",
+          "end_number"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "重送識別字串，去除前後空白後不得為空；全系統唯一。"
+          },
+          "track": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10,
+            "description": "字軌英文代碼（例如兩碼字母）；格式規則待人決定，目前只限長度。"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50,
+            "description": "期別文字標示，後端不解析。"
+          },
+          "start_number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 99999999
+          },
+          "end_number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 99999999
+          }
+        }
+      },
+      "InvoiceTrack": {
+        "type": "object",
+        "required": [
+          "id",
+          "track",
+          "period",
+          "start_number",
+          "end_number",
+          "next_number",
+          "total",
+          "used",
+          "remaining",
+          "low",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "track": {
+            "type": "string"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "end_number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "next_number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "low": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "剩餘張數嚴格小於 low_threshold；未提供門檻（或匯入回應）為 null。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InvoiceTrackList": {
+        "type": "object",
+        "required": [
+          "tracks"
+        ],
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceTrack"
+            }
+          }
+        }
+      },
+      "StoreInvoiceNumber": {
+        "type": "object",
+        "required": [
+          "request_key"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "重送識別字串；同一字軌內去重。"
+          }
+        }
+      },
+      "InvoiceNumber": {
+        "type": "object",
+        "required": [
+          "id",
+          "track_id",
+          "track",
+          "number",
+          "request_key",
+          "remaining",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "track_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "track": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_key": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807,
+            "description": "領號後此字軌剩餘張數（重送時為當下剩餘）。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
