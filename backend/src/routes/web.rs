@@ -28,6 +28,7 @@ pub fn routes(route: &mut Router) {
     route.post("/pos-time-clock", time_clock::store);
     route.get("/pos-time-clock", time_clock::show);
     route.get("/pos-time-clock/users/{user}", time_clock::show_user);
+    crate::routes::invoice_tracks::routes(route);
 
     route
         .fallback(async || laravel::abort(404))

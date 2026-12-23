@@ -528,3 +528,11 @@ button:disabled { transform:none; filter:none; border-color:var(--ac-border); }
 .ac-dialog .receipt-id { overflow-wrap:anywhere; }
 
 .held-loading { color:var(--ac-text-muted); min-height:1.5em; }
+
+/* POS-S019：日結內容自行捲動，手機導覽可橫向捲動以保留觸控尺寸。 */
+.closing-workspace .topbar { flex-shrink:0; }
+@media(max-width:639px) {
+  .closing-workspace { padding-bottom:var(--ac-nav-height); }
+  .closing-workspace .rail { overflow-x:auto; }
+  .closing-workspace .rail button { flex:0 0 auto; min-width:60px; }
+}

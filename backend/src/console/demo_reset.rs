@@ -18,6 +18,8 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let password = password.to_owned();
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
+        db::query!(tx, "DELETE FROM invoice_numbers").delete().await?;
+        db::query!(tx, "DELETE FROM invoice_tracks").delete().await?;
         db::query!(tx, "DELETE FROM sessions").delete().await?;
         // 打卡紀錄以外鍵指向帳號，須先於帳號清除，否則重置會失敗。
         db::query!(tx, "DELETE FROM time_clock_events").delete().await?;
