@@ -18,6 +18,8 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let password = password.to_owned();
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
+        db::query!(tx, "DELETE FROM invoice_numbers").delete().await?;
+        db::query!(tx, "DELETE FROM invoice_tracks").delete().await?;
         db::query!(tx, "DELETE FROM sessions").delete().await?;
         db::query!(tx, "DELETE FROM pin_login_attempts").delete().await?;
         // 依外鍵順序：日結參照班次與帳號，班次交易參照班次，班次參照帳號。
