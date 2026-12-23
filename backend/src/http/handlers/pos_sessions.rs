@@ -1,3 +1,4 @@
+use crate::actions::pin_login;
 use crate::models::User;
 use laravel::auth::{Auth, Authenticated};
 use laravel::hash::Password;
@@ -22,8 +23,14 @@ pub async fn show(auth: Auth<User>) -> laravel::Result<Json<serde_json::Value>> 
     Ok(Json(serde_json::json!({ "user": auth.user().await? })))
 }
 
-pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store(
+    auth: Auth<User>,
+    session: Session,
+    Valid(form): Valid<Login>,
+) -> laravel::Result<Json<serde_json::Value>> {
     let user = auth.attempt(&form.email, &form.password).await?;
+    // 登入會保留既有工作階段資料；改用密碼登入後不再受 PIN 工作階段限制。
+    session.forget(pin_login::SESSION_KEY);
     Ok(Json(serde_json::json!({ "user": user })))
 }
 

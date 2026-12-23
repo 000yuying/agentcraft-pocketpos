@@ -3,6 +3,7 @@
 //! 預設值照設計稿「POSRoles」的權限矩陣，目前固定寫在程式中；
 //! 老闆在後台調整權限、儲存與同步屬於後續工單，尚未實作。
 
+use laravel::context;
 use serde::Serialize;
 
 use crate::models::User;
@@ -130,6 +131,22 @@ impl Permission {
     }
 }
 
+const PIN_SESSION: &str = "pin_session";
+
+/// 標記目前請求來自 PIN 登入的工作階段，由中介層在進入處理器前呼叫。
+pub fn restrict_to_register() {
+    context::add_hidden(PIN_SESSION, true);
+}
+
+/// 本次請求實際可用的權限：PIN 只能在收銀機使用，後台權限一律要改用帳號密碼登入。
+fn effective_access(role: Role, permission: Permission) -> Access {
+    let pin_session = context::get_hidden::<bool>(PIN_SESSION) == Some(true);
+    if pin_session && permission.group() == "後台" {
+        return Access::Denied;
+    }
+    access(role, permission)
+}
+
 pub fn access(role: Role, permission: Permission) -> Access {
     let index = match role {
         Role::Cashier => 0,
@@ -143,7 +160,7 @@ pub fn access(role: Role, permission: Permission) -> Access {
 /// 店長授權流程（例如輸入店長 PIN）由各功能另行處理，這裡不放行。
 pub fn authorize(user: &User, permission: Permission) -> laravel::Result<Role> {
     let role = Role::parse(&user.role).ok_or_else(|| laravel::abort(403))?;
-    if access(role, permission) != Access::Allowed {
+    if effective_access(role, permission) != Access::Allowed {
         return Err(laravel::abort(403));
     }
     Ok(role)
@@ -158,7 +175,7 @@ pub fn summary(role: Role) -> serde_json::Value {
                 "key": permission.key(),
                 "group": permission.group(),
                 "label": permission.label(),
-                "access": access(role, permission),
+                "access": effective_access(role, permission),
             })
         })
         .collect();

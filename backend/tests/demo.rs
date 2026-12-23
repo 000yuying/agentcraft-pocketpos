@@ -277,9 +277,10 @@ async fn reset_clears_time_clock_events_before_users(app: Application) -> larave
 
 /// 訪客操作會留下資料的所有資料表，與 `leave_all_data` 建立的筆數。
 /// 新增資料表時這裡會先失敗，提醒一併納入示範重置。
-const RESET_TABLES: [(&str, u64); 12] = [
+const RESET_TABLES: [(&str, u64); 13] = [
     ("invoice_numbers", 1),
     ("invoice_tracks", 1),
+    ("pin_login_attempts", 1),
     ("pos_categories", 1),
     ("pos_product_prices", 1),
     ("pos_products", 1),
@@ -303,6 +304,10 @@ async fn leave_all_data(app: &Application) -> laravel::Result<()> {
         response.assert_ok();
         response.json()["id"].as_i64().unwrap_or_default()
     };
+    app.post("/pos-pin-session")
+        .json(json!({"email": "cashier@test.com", "pin": "0000"}))
+        .await
+        .assert_status(422);
     let track = post(
         "/pos-invoice-tracks".into(),
         json!({"request_key": "track", "track": "ZZ", "start_number": 1, "end_number": 5}),
@@ -367,6 +372,32 @@ async fn reset_covers_every_business_table_with_foreign_keys_on(app: Application
             }
             app.assert_database_count("users", 2).await;
         }
+    }
+    Ok(())
+}
+
+#[laravel::test(app = demo_app)]
+async fn reset_clears_pins_lockouts_and_deactivation(app: Application) -> laravel::Result<()> {
+    app.command("demo:reset").await.assert_successful();
+    let cashier = User::first_where(User::email.eq("cashier@test.com")).await?.unwrap();
+    let (id, now) = (cashier.id, laravel::now());
+    let pin = laravel::hash::make("2580").await?;
+    laravel::db::query!("UPDATE users SET pin = {pin}, deactivated_at = {now} WHERE id = {id}")
+        .update()
+        .await?;
+    app.post("/pos-pin-session")
+        .json(json!({"email": "cashier@test.com", "pin": "2580"}))
+        .await
+        .assert_status(422);
+    app.assert_database_count("pin_login_attempts", 1).await;
+
+    app.command("demo:reset").await.assert_successful();
+    app.assert_database_count("pin_login_attempts", 0).await;
+    login(&app, "cashier@test.com").await.assert_ok();
+    // 示範帳號不預設 PIN，設計稿上的示範 PIN 不可直接登入。
+    app.assert_database_count("users", 2).await;
+    for user in User::query().get().await? {
+        assert!(user.pin.is_none(), "{} 不應預設 PIN", user.email);
     }
     Ok(())
 }

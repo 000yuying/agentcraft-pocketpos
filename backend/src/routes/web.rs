@@ -1,6 +1,7 @@
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
+use crate::http::handlers::{pos_pin_sessions, pos_staff_deactivations, pos_staff_pin_locks, pos_staff_pins};
 use crate::http::handlers::{pos_sessions, pos_transactions, welcome};
 use crate::http::handlers::{shift_closes, shift_transactions, shifts, time_clock};
 
@@ -15,6 +16,14 @@ pub fn routes(route: &mut Router) {
     route.get("/pos-manager", pos_sessions::manager);
     route.get("/pos-protected", pos_sessions::protected);
     route.get("/pos-permissions", crate::http::handlers::pos_permissions::show);
+
+    route
+        .post("/pos-pin-session", pos_pin_sessions::store)
+        .middleware(Throttle::per_minute(5).bucket("pos-pin-login"));
+    route.put("/pos-staff/{user}/pin", pos_staff_pins::update);
+    route.delete("/pos-staff/{user}/pin-lock", pos_staff_pin_locks::destroy);
+    route.post("/pos-staff/{user}/deactivation", pos_staff_deactivations::store);
+    route.delete("/pos-staff/{user}/deactivation", pos_staff_deactivations::destroy);
 
     route.post("/pos-shifts", shifts::store);
     route.get("/pos-shifts/{shift}", shifts::show);
