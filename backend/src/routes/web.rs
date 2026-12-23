@@ -27,6 +27,8 @@ pub fn routes(route: &mut Router) {
     route.post("/pos-shifts/{shift}/end", crate::http::handlers::shift_ends::store);
     route.get("/pos-shifts/{shift}/end", crate::http::handlers::shift_ends::show);
 
+    crate::routes::invoice_tracks::routes(route);
+
     route
         .fallback(async || laravel::abort(404))
         .without_middleware::<PreventRequestForgery>();
