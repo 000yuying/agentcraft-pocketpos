@@ -26,6 +26,7 @@ pub fn routes(route: &mut Router) {
     route.get("/pos-shifts/{shift}/close", shift_closes::show);
 
     crate::routes::catalog::routes(route);
+    crate::routes::invoice_tracks::routes(route);
 
     route
         .fallback(async || laravel::abort(404))

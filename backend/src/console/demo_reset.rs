@@ -18,6 +18,8 @@ pub async fn demo_reset(console: &mut Console) -> laravel::Result<u8> {
     let password = password.to_owned();
     let started = std::time::Instant::now();
     db::transaction(async |tx| {
+        db::query!(tx, "DELETE FROM invoice_numbers").delete().await?;
+        db::query!(tx, "DELETE FROM invoice_tracks").delete().await?;
         db::query!(tx, "DELETE FROM sessions").delete().await?;
         // 依外鍵順序清除後台商品資料，之後才能刪除帳號。
         db::query!(tx, "DELETE FROM pos_product_prices").delete().await?;
