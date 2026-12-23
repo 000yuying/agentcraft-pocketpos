@@ -6,7 +6,7 @@ use laravel::testing::prelude::*;
 async fn create_account(app: Application) -> laravel::Result<()> {
     app.command("users:create")
         .expects_question("帳號（email 或使用者名稱）", " Local-Manager ")
-        .expects_question("角色（manager 店長／cashier 收銀員）", "manager")
+        .expects_question("角色（owner 老闆／manager 店長／cashier 收銀員）", "manager")
         .expects_password("密碼（至少 12 字元）", "test-password-only")
         .expects_password("再次輸入密碼", "test-password-only")
         .await
@@ -171,7 +171,10 @@ async fn repeated_login_throttled(app: Application) {
 #[test]
 fn invalid_role_and_bcrypt_limits_rejected() {
     use app::console::create_user::validate_account;
-    assert!(validate_account("local", "owner", "test-password-only", "test-password-only").is_err());
+    for role in ["admin", "OWNER", ""] {
+        assert!(validate_account("local", role, "test-password-only", "test-password-only").is_err());
+    }
+    assert!(validate_account("local", "owner", "test-password-only", "test-password-only").is_ok());
     assert!(validate_account("local", "cashier", &"x".repeat(73), &"x".repeat(73)).is_err());
 }
 

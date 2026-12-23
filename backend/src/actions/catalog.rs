@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 
 use crate::models::{Category, PriceChange, PriceRow, Product, ProductRow, ScheduledPrice, User};
+use crate::permissions::{Permission, authorize};
 
 const TIMEZONE: &str = "Asia/Taipei";
 
@@ -24,18 +25,12 @@ pub enum PriceTiming {
 
 /// 店長與老闆可維護商品、價格與分類。
 pub fn authorize_manage(user: &User) -> laravel::Result<()> {
-    if user.role != "manager" && user.role != "owner" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
+    authorize(user, Permission::EditPricesAndListing).map(drop)
 }
 
 /// 依設計稿，刪除商品與分類限老闆。
 fn authorize_delete(user: &User) -> laravel::Result<()> {
-    if user.role != "owner" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
+    authorize(user, Permission::DeleteProductsAndCategories).map(drop)
 }
 
 pub async fn categories(user: &User) -> laravel::Result<Vec<Category>> {

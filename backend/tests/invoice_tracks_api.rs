@@ -174,6 +174,21 @@ async fn roles_and_login_are_enforced(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+// 字軌管理依 POS-S026 權限表；/pos-permissions 顯示可用的操作，API 就必須放行。
+#[laravel::test]
+async fn track_management_follows_permission_table(app: Application) -> laravel::Result<()> {
+    for (role, status) in [("cashier", 403), ("manager", 200), ("owner", 200), ("auditor", 403)] {
+        let account = user(role, role).await?;
+        import(&app, &account, role, role, 1, 5).await.assert_status(status);
+        app.get("/pos-invoice-tracks")
+            .acting_as(&account)
+            .await
+            .assert_status(status);
+    }
+    app.assert_database_count("invoice_tracks", 2).await;
+    Ok(())
+}
+
 fn demo_app() -> Application {
     app::testing::configure()
         .with_envs([

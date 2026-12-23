@@ -7,8 +7,8 @@ pub fn validate_account(account: &str, role: &str, password: &str, confirmation:
     if account.is_empty() || account.len() > 255 || account.chars().any(char::is_control) {
         return Err("帳號需為 1～255 bytes 且不可包含控制字元。");
     }
-    if !matches!(role, "manager" | "cashier") {
-        return Err("角色必須是 manager 或 cashier。");
+    if !matches!(role, "owner" | "manager" | "cashier") {
+        return Err("角色必須是 owner、manager 或 cashier。");
     }
     if password.chars().count() < 12 || password.len() > 72 {
         return Err("密碼至少 12 字元且最多 72 bytes。");
@@ -48,7 +48,7 @@ pub async fn create_user(
         Some(value) => value,
         None => {
             console
-                .ask("角色（manager 店長／cashier 收銀員）")
+                .ask("角色（owner 老闆／manager 店長／cashier 收銀員）")
                 .required(true)
                 .await?
         }

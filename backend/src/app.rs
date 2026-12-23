@@ -1,8 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
-use laravel::{Application, inertia, model};
+use laravel::{Application, inertia};
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
-use crate::models::User;
+use crate::http::middleware::{HandleInertiaRequests, check_pin_session, example_middleware};
+use crate::models::ActiveUsers;
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -12,7 +12,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
-            auth.session::<model::Users<User>>();
+            auth.session::<ActiveUsers>();
         })
         .with_routing(|routing, config| {
             let docs_enabled = !config.app.env.is_production();
@@ -34,8 +34,13 @@ pub fn configure() -> ApplicationBuilder {
             }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                    .append(example_middleware)
+                    .append(check_pin_session);
             });
+        })
+        .with_errors(|errors, _| {
+            // 非 JSON 表單驗證失敗會把輸入暫存到工作階段；PIN 不可落入其中。
+            errors.dont_flash(["pin"]);
         })
 }
 

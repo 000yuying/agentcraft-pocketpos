@@ -3,7 +3,7 @@
   "info": {
     "title": "PocketPOS 本機 JSON API",
     "version": "0.1.0",
-    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。\nPOS-S018：班次、最小現金交易與交班日結。所有金額為整數新臺幣，使用有號 64 位元範圍；應有現金＝期初備用金＋本班後端現金交易淨額。收銀員只可操作自己班次，店長可操作全部；建立班次一律歸目前登入者。日結以班次為單位，沒有自動換日、截止時間或差額禁止門檻。\nPOS-S044：發票字軌號碼區間匯入、領號與剩餘數量。僅管理已取得的字軌號碼，不串接財政部、不開立發票。提醒門檻不由後端決定，由查詢參數 low_threshold 帶入。"
+    "description": "POS-S004 本機登入契約。web 群組 JSON 呼叫須傳 Accept: application/json，否則驗證／認證錯誤可能導向或呈現 HTML。先 GET /pos-session 取得 Cookie，再以同源請求攜帶 Cookie。Session 使用資料庫儲存，Cookie 預設為 pocketpos_session（APP_NAME=PocketPOS），可由 SESSION_COOKIE 覆寫；預設 HttpOnly、SameSite=Lax、Path=/，Secure 依 APP_URL／SESSION_SECURE_COOKIE。XSRF-TOKEN 為可供 JavaScript 讀取的加密 Cookie。POST／DELETE 在 Sec-Fetch-Site: same-origin 時通過來源檢查，否則須驗證 CSRF。desktop 將每次讀取並 URL 解碼後的 XSRF-TOKEN 值放入 X-XSRF-TOKEN；框架解密後與 Session Token 比對。替代方式為原始 Token 的 X-CSRF-TOKEN 標頭或 JSON／表單 _token 欄位，優先序為 _token、X-CSRF-TOKEN、X-XSRF-TOKEN。GET／HEAD／OPTIONS 不檢查 CSRF。登入與登出輪替 Token，不可快取舊值。\nPOS-S018：班次、最小現金交易與交班日結。所有金額為整數新臺幣，使用有號 64 位元範圍；應有現金＝期初備用金＋本班後端現金交易淨額。收銀員只可操作自己班次，店長可操作全部；建立班次一律歸目前登入者。日結以班次為單位，沒有自動換日、截止時間或差額禁止門檻。\nPOS-S044：發票字軌號碼區間匯入、領號與剩餘數量。僅管理已取得的字軌號碼，不串接財政部、不開立發票。提醒門檻不由後端決定，由查詢參數 low_threshold 帶入。\nPOS-S028：員工打卡。打卡時間以收銀機時鐘為準並記錄機台編號，伺服器另存收到時間；紀錄只新增不修改。只打卡不登入收銀也不開錢櫃。上班／休息／下班的順序由後端檢查；班表同步、休息時限、打卡更正與核准尚未定案，不在此契約內。"
   },
   "servers": [
     {
@@ -260,7 +260,7 @@
       "delete": {
         "operationId": "destroyCategory",
         "summary": "刪除空分類（限 owner）",
-        "description": "目前帳號建立指令尚無 owner 角色（POS-S026），店長呼叫回 403。",
+        "description": "限老闆（owner），店長呼叫回 403。",
         "security": [
           {
             "SessionCookie": []
@@ -761,7 +761,7 @@
       "delete": {
         "operationId": "destroyProduct",
         "summary": "刪除商品與其價格紀錄（限 owner）",
-        "description": "目前帳號建立指令尚無 owner 角色（POS-S026），店長呼叫回 403。停售請改用 on_sale=false。",
+        "description": "限老闆（owner），店長呼叫回 403。停售請改用 on_sale=false。",
         "security": [
           {
             "SessionCookie": []
@@ -1859,7 +1859,7 @@
       "get": {
         "operationId": "listInvoiceTracks",
         "summary": "列出發票字軌與剩餘數量",
-        "description": "僅店長。剩餘＝結束號碼－下一個號碼＋1。提供 low_threshold 時，每個字軌的 low 為「剩餘張數嚴格小於門檻」；未提供則 low 為 null。門檻由呼叫端決定，後端不儲存也沒有預設值。low_threshold 不是非負整數時視為未提供。",
+        "description": "店長與老闆。剩餘＝結束號碼－下一個號碼＋1。提供 low_threshold 時，每個字軌的 low 為「剩餘張數嚴格小於門檻」；未提供則 low 為 null。門檻由呼叫端決定，後端不儲存也沒有預設值。low_threshold 不是非負整數時視為未提供。",
         "security": [
           {
             "SessionCookie": []
@@ -1904,7 +1904,7 @@
             }
           },
           "403": {
-            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "description": "已登入但角色不可操作（字軌管理限店長與老闆；領號限收銀員與店長）。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1918,7 +1918,7 @@
       "post": {
         "operationId": "storeInvoiceTrack",
         "summary": "匯入一段字軌號碼區間",
-        "description": "僅店長。記錄已取得的字軌與號碼區間，下一個號碼從起始號碼開始。相同 request_key 與相同內容重送回原字軌；內容不同、或與同字軌既有區間重疊回 409。號碼範圍 0～99999999 為假設，待人決定。",
+        "description": "店長與老闆。記錄已取得的字軌與號碼區間，下一個號碼從起始號碼開始。相同 request_key 與相同內容重送回原字軌；內容不同、或與同字軌既有區間重疊回 409。號碼範圍 0～99999999 為假設，待人決定。",
         "security": [
           {
             "SessionCookie": []
@@ -1964,7 +1964,7 @@
             }
           },
           "403": {
-            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "description": "已登入但角色不可操作（字軌管理限店長與老闆；領號限收銀員與店長）。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2068,7 +2068,7 @@
             }
           },
           "403": {
-            "description": "已登入但角色不可操作（字軌管理僅店長；領號收銀員與店長皆可）。",
+            "description": "已登入但角色不可操作（字軌管理限店長與老闆；領號限收銀員與店長）。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2113,6 +2113,1264 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-shifts/{shift}/end": {
+      "post": {
+        "operationId": "storeShiftEnd",
+        "summary": "關班（須已日結）",
+        "description": "只有已日結的班次可關班；尚未日結回 409，且不寫入任何資料。相同班次重送回原關班紀錄與原操作人／時間。收銀員限自己的班次，店長可操作全部。本介面只檢查日結；掛單、交易上傳、發票上傳不在後端資料中，未納入檢查。未提供店長強制關班、重新開班或撤銷關班。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "shift",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "description": "班次編號。"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功；重送成功亦回 200。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftEnd"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但無權限操作此班次或角色不支援。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "班次不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF 驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "班次尚未日結，不能關班。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "showShiftEnd",
+        "summary": "查看關班前檢查與關班狀態",
+        "description": "回傳是否可關班、尚缺項目與關班紀錄。目前 missing 只可能包含 shift_close（尚未日結）；已關班時 can_end 為 false，ended_by 與 ended_at 有值。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "shift",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "description": "班次編號。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftEndStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但無權限操作此班次或角色不支援。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "班次不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-transactions": {
+      "get": {
+        "operationId": "listTransactions",
+        "summary": "查詢交易紀錄",
+        "description": "收銀員只看得到自己的交易，店長看得到全部。依建立時間新到舊排序，每頁 50 筆。不認得或空白的查詢值一律忽略並使用預設值。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "交易編號開頭字串，或完全相同的交易總額。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "cash",
+                "card_or_mobile",
+                "refunded"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "符合條件的交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransactionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "storeTransaction",
+        "summary": "記錄一筆交易",
+        "description": "總額與找零由後端依明細計算。相同收銀員以相同 receipt_id 與內容重送回原紀錄；內容或收銀員不同回 409。建立時間為後端收件時間。商品名稱與單價採客戶端提供值（後端尚無商品主檔）。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePosTransaction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新建或重送的交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "receipt_id 已用於不同內容或其他收銀員。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-transactions/{transaction}": {
+      "get": {
+        "operationId": "showTransaction",
+        "summary": "取得交易明細",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "transaction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "交易明細。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "交易不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-transactions/{transaction}/refund": {
+      "post": {
+        "operationId": "refundTransaction",
+        "summary": "全額退款",
+        "description": "需另行驗證店長帳號密碼，不切換目前登入者；收銀員只能對自己的交易申請。只記錄退款，不串接金流（刷卡由刷卡機退刷）、不作廢發票、尚未計入日結。原交易內容不修改。每 IP、pos-refund bucket 每分鐘最多五次請求。同一位店長重送回原紀錄。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "transaction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePosRefund"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "含退款資料的交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTransaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "交易不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "已由另一位店長核准退款。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗，或店長帳號／密碼不正確（兩者使用相同訊息）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超過每 IP 每分鐘五次退款請求。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "可重試前的等待秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-permissions": {
+      "get": {
+        "operationId": "showOwnPermissions",
+        "summary": "查詢目前使用者的角色與權限清單",
+        "description": "POS-S026。回傳登入者角色在預設權限表中每一項操作的權限。不修改任何資料。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登入且角色為 cashier、manager 或 owner。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolePermissions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效（Accept: application/json）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但資料庫中的角色不是 cashier、manager、owner 之一。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-time-clock": {
+      "post": {
+        "operationId": "storeTimeClockEvent",
+        "summary": "員工打卡",
+        "description": "歸屬目前登入者；只新增、不可修改或刪除，更正流程另案。狀態順序：上班 → 休息開始 → 休息結束 → 下班（休息中不可直接下班；下班後可再上班）。相同 request_key 與相同內容重送回原紀錄（200）；內容不同回 409。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreTimeClockEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；重送成功亦回 200。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeClockEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不支援，或收銀員查看他人紀錄。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "目前狀態不能執行此打卡，或重送的 request_key 對應到不同內容。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF 驗證失敗。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "輸入驗證失敗；打卡種類不明、機台編號過長，或打卡時間早於上一筆。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "showTimeClock",
+        "summary": "查看自己的打卡狀態與紀錄",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeClockStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不支援，或收銀員查看他人紀錄。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-time-clock/users/{user}": {
+      "get": {
+        "operationId": "showUserTimeClock",
+        "summary": "店長查看指定帳號的打卡狀態與紀錄",
+        "description": "收銀員只能查自己的編號（回 200），查他人回 403；店長可查任何存在的帳號。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "description": "帳號編號。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeClockStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "角色不支援，或收銀員查看他人紀錄。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "帳號不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-pin-session": {
+      "post": {
+        "operationId": "storePinSession",
+        "summary": "以 4 位數 PIN 登入收銀機",
+        "description": "POS-S036。收銀員與店長可用，老闆只能用帳號密碼。成功後與 /pos-session 共用同一種工作階段，查詢與登出沿用 GET／DELETE /pos-session。PIN 工作階段沒有「後台」分組的權限（店長亦同），需改用帳號密碼登入。錯誤次數存資料庫，重新啟動不歸零；登入成功、店長解鎖、重設 PIN 或 24 小時沒有再嘗試才重新計次。不要求既有登入，但必須通過 CSRF。",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PIN 正確；更換 Session ID 與 CSRF Token，清除錯誤次數。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatedSession"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "web 群組回應設定 Session 與 XSRF-TOKEN Cookie；登入、登出後須使用最新 Cookie。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PIN 格式不符（ValidationError，不計次），或帳號／PIN 不正確（PinRejected，計一次）。帳號不存在、未設定 PIN、不可用 PIN 的角色與已停用帳號，回應與 PIN 錯誤完全相同。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PinRejected"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "同一帳號連續錯 5 次（含第 5 次本身），PIN 登入暫停 5 分鐘；期間即使 PIN 正確也不放行，再試不延長鎖定。帳號不存在時同樣會鎖定。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinLocked"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "距離解除鎖定的秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "同一來源位址每分鐘超過五次 PIN 登入請求，與帳號鎖定（423）分開計算。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "可重試前的等待秒數。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-staff/{user}/pin": {
+      "put": {
+        "operationId": "updateStaffPin",
+        "summary": "設定或重設員工 PIN",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；店長也可設定自己的 PIN。舊 PIN 與以舊 PIN 登入的工作階段立即失效，並解除鎖定；以帳號密碼登入的工作階段不受影響。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已重設；回應不含 PIN。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "對象已停用，或角色不可使用 PIN（老闆）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "不是 4 位數字，或四碼相同、連續遞增或遞減。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-staff/{user}/pin-lock": {
+      "delete": {
+        "operationId": "destroyStaffPinLock",
+        "summary": "解除員工的 PIN 鎖定",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；也可解除自己的鎖定。不更改 PIN；未鎖定時呼叫同樣成功，並清除已累計的錯誤次數。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已解除。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pos-staff/{user}/deactivation": {
+      "post": {
+        "operationId": "storeStaffDeactivation",
+        "summary": "停用員工",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；不能停用自己。停用後 PIN 與帳號密碼都不能登入，既有工作階段全部登出；重複呼叫不改變停用時間。未結班次保留，由店長處理。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已停用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "destroyStaffDeactivation",
+        "summary": "恢復已停用的員工",
+        "description": "POS-S036。需以帳號密碼登入。店長只能管理收銀員，老闆可管理店長與收銀員；恢復後沿用原 PIN 與密碼，但停用前的工作階段不會恢復。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          },
+          {
+            "$ref": "#/components/parameters/XsrfToken"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "員工帳號編號。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已恢復在職。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPinState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "無「管理員工、重設 PIN」權限、以 PIN 登入，或對象不在可管理範圍。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "員工不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "419": {
+            "description": "CSRF Token 缺漏、無效或與 Session 不符。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2505,7 +3763,7 @@
           },
           "role": {
             "type": "string",
-            "description": "CLI 僅允許 manager／cashier；只有 manager 可通過店長授權。"
+            "description": "CLI 允許 owner（老闆）／manager（店長）／cashier（收銀員）；只有 manager 可通過 /pos-manager 店長授權。各角色可執行的操作見 GET /pos-permissions。"
           },
           "email_verified_at": {
             "type": [
@@ -3060,6 +4318,692 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ShiftEnd": {
+        "type": "object",
+        "required": [
+          "shift_id",
+          "ended_by",
+          "ended_at"
+        ],
+        "properties": {
+          "shift_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "ended_by": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ShiftEndStatus": {
+        "type": "object",
+        "required": [
+          "shift_id",
+          "can_end",
+          "missing",
+          "ended_by",
+          "ended_at"
+        ],
+        "properties": {
+          "shift_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "can_end": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "shift_close"
+              ]
+            }
+          },
+          "ended_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PosLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "price",
+          "quantity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          }
+        }
+      },
+      "StorePosTransaction": {
+        "type": "object",
+        "required": [
+          "receipt_id",
+          "payment_method",
+          "paid",
+          "lines"
+        ],
+        "properties": {
+          "receipt_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "收銀台產生的交易編號，全域唯一。"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "mobile"
+            ]
+          },
+          "paid": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "實收；現金不可少於總額，信用卡與行動支付須等於總額。"
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PosLine"
+            },
+            "description": "商品 id 不可重複。"
+          }
+        }
+      },
+      "StorePosRefund": {
+        "type": "object",
+        "required": [
+          "manager_account",
+          "manager_password"
+        ],
+        "properties": {
+          "manager_account": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "店長帳號，去除前後空白及轉小寫。"
+          },
+          "manager_password": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        }
+      },
+      "PosRefund": {
+        "type": "object",
+        "required": [
+          "amount",
+          "approved_by",
+          "refunded_at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "approved_by": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "refunded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PosTransaction": {
+        "type": "object",
+        "required": [
+          "id",
+          "receipt_id",
+          "payment_method",
+          "total",
+          "paid",
+          "change",
+          "lines",
+          "cashier",
+          "created_at",
+          "refund"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "receipt_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "mobile"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "paid": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "change": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "整數新臺幣"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosLine"
+            }
+          },
+          "cashier": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PosRefund"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PosTransactionPage": {
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "per_page",
+          "total"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosTransaction"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "per_page": {
+            "type": "integer",
+            "const": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "cashier",
+          "manager",
+          "owner"
+        ],
+        "description": "cashier 收銀員、manager 店長、owner 老闆（POS-S026）。"
+      },
+      "PermissionEntry": {
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "label",
+          "access"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "checkout",
+              "hold_orders",
+              "small_discount",
+              "large_discount",
+              "invoice_void_allowance",
+              "open_cash_drawer",
+              "close_own_shift",
+              "force_close_shift",
+              "approve_clock_correction",
+              "backoffice_login",
+              "view_store_revenue",
+              "cross_store_reports",
+              "edit_prices_and_listing",
+              "delete_products_and_categories",
+              "manage_invoice_tracks",
+              "manage_staff",
+              "adjust_permissions"
+            ],
+            "description": "權限代碼，前端以此判斷，不要比對中文名稱。"
+          },
+          "group": {
+            "type": "string",
+            "description": "分組名稱：收銀、日結與打卡、後台。"
+          },
+          "label": {
+            "type": "string",
+            "description": "操作的中文名稱。"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "manager_approval",
+              "denied"
+            ],
+            "description": "allowed 可直接執行；manager_approval 需店長當場授權（授權流程由各功能另行提供，未授權時 API 回 403）；denied 不可執行。"
+          }
+        }
+      },
+      "RolePermissions": {
+        "type": "object",
+        "required": [
+          "role",
+          "role_label",
+          "permissions"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "role_label": {
+            "type": "string",
+            "description": "角色中文名稱：收銀員、店長、老闆。"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionEntry"
+            },
+            "description": "固定 17 項，順序與設計稿權限表相同。"
+          }
+        },
+        "description": "目前固定採設計稿 POSRoles 的預設權限表；老闆調整權限尚未提供。前端只能用來決定畫面顯示，實際仍以各 API 檢查為準。"
+      },
+      "TimeClockEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "request_key",
+          "kind",
+          "device_code",
+          "occurred_at",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "request_key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "clock_in",
+              "break_start",
+              "break_end",
+              "clock_out"
+            ],
+            "description": "clock_in 上班、break_start 休息開始、break_end 休息結束、clock_out 下班。"
+          },
+          "device_code": {
+            "type": "string",
+            "description": "收銀機編號，例如 POS-01。"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "收銀機時鐘記錄的打卡時間（微秒精度）。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "伺服器收到的時間。"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StoreTimeClockEvent": {
+        "type": "object",
+        "required": [
+          "request_key",
+          "kind",
+          "device_code",
+          "occurred_at"
+        ],
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "用戶端產生的重送識別字串；同一帳號內唯一。"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "clock_in",
+              "break_start",
+              "break_end",
+              "clock_out"
+            ]
+          },
+          "device_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "收銀機時鐘的打卡時間，離線補送時為當時時間。不得早於該帳號上一筆打卡。"
+          }
+        }
+      },
+      "TimeClockStatus": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "state",
+          "allowed_actions",
+          "completed_work_seconds",
+          "events"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "working",
+              "on_break"
+            ],
+            "description": "依事件重放得到的目前狀態。"
+          },
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "clock_in",
+                "break_start",
+                "break_end",
+                "clock_out"
+              ]
+            },
+            "description": "此狀態下可送出的打卡種類。"
+          },
+          "completed_work_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9223372036854775807,
+            "description": "已完成班段（上班到下班）的工時秒數，已扣除休息；進行中的班段不計。不含排班、加班或四捨五入規則。"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeClockEvent"
+            },
+            "description": "依打卡時間與編號遞增的全部紀錄；尚無日期範圍篩選。"
+          }
+        }
+      },
+      "PinLogin": {
+        "type": "object",
+        "required": [
+          "email",
+          "pin"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "帳號或 email，去除前後空白及轉小寫；非強制 email 格式。"
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "writeOnly": true,
+            "description": "4 位數字，以字串傳送並保留開頭的 0。"
+          },
+          "_token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "選用的原始 CSRF Token；可取代標頭。"
+          }
+        }
+      },
+      "PinRejected": {
+        "type": "object",
+        "required": [
+          "message",
+          "errors",
+          "remaining_attempts"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "required": [
+              "pin"
+            ],
+            "properties": {
+              "pin": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "remaining_attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "鎖定前還可以再試的次數。"
+          }
+        }
+      },
+      "PinLocked": {
+        "type": "object",
+        "required": [
+          "message",
+          "locked_until"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "locked_until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdatePin": {
+        "type": "object",
+        "required": [
+          "pin"
+        ],
+        "properties": {
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "writeOnly": true,
+            "description": "新的 4 位數字；不可四碼相同，或連續遞增、遞減。"
+          },
+          "_token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "選用的原始 CSRF Token；可取代標頭。"
+          }
+        }
+      },
+      "StaffPinState": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "has_pin",
+          "pin_locked_until",
+          "deactivated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "has_pin": {
+            "type": "boolean",
+            "description": "是否已設定 PIN。"
+          },
+          "pin_locked_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "PIN 鎖定到期時間；未鎖定為 null。"
+          },
+          "deactivated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "停用時間；在職為 null。"
           }
         }
       }

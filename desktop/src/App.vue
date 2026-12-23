@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { sessionRequest, type Cashier } from "./session";
+import { roleLabels, sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
@@ -9,6 +9,8 @@ import { assertEmptyCart, pendingHeldNotice, readHeldOrders, saveHeldOrder, take
 import ShiftClose from "./components/ShiftClose.vue";
 import LoginPage from "./components/LoginPage.vue";
 import { publishCustomerDisplay } from "./customerDisplay";
+import ErrorPage from "./components/ErrorPage.vue";
+import { checkSession } from "./sessionCheck";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
 const demo = ref<Demo | null>(null);
@@ -28,20 +30,71 @@ async function copyDemoPassword() {
   catch { copyStatus.value = "無法複製，請點選角色帶入帳密。"; }
 }
 const account = ref(""), password = ref(""), loginError = ref("");
+// 登入狀態檢查的錯誤只在尚未登入時出現，收銀畫面開啟後不會被錯誤頁取代。
+const sessionProblem = ref<"500" | "403" | null>(null), sessionRetrying = ref(false), sessionRetryFailed = ref(false), canRecheck = ref(false);
+const loginPage = ref<InstanceType<typeof LoginPage> | null>(null);
+function focusWorkspace() {
+  const heading = document.querySelector<HTMLElement>(".topbar h1");
+  if (heading) { heading.tabIndex = -1; heading.focus(); }
+}
+// 只有最後一次檢查的結果有效：使用者返回、登入、登出或重新檢查後，較舊的結果一律丟棄。
+let sessionSequence = 0;
+function discardSessionCheck() { sessionSequence++; sessionRetrying.value = false; sessionRetryFailed.value = false; }
+async function verifySession(retry = false) {
+  if (sessionRetrying.value || loginBusy.value) return;
+  const sequence = ++sessionSequence;
+  if (retry) { sessionRetrying.value = true; sessionRetryFailed.value = false; }
+  const outcome = await checkSession();
+  if (sequence !== sessionSequence) return;
+  sessionRetrying.value = false;
+  // 收銀畫面開啟後，任何檢查結果都不可把它換掉。
+  if (user.value) return;
+  checking.value = false;
+  if (outcome.state === "error") {
+    sessionRetryFailed.value = retry && sessionProblem.value === outcome.kind;
+    sessionProblem.value = outcome.kind;
+    loginError.value = ""; canRecheck.value = false;
+    return;
+  }
+  sessionProblem.value = null;
+  loginError.value = outcome.state === "notice" ? outcome.message : "";
+  canRecheck.value = outcome.state === "notice" && outcome.retry;
+  if (outcome.state === "ok") user.value = outcome.user;
+  if (!user.value) {
+    history.replaceState(null, "", "/login");
+    // 原本在錯誤頁，換到登入頁時接住焦點。
+    if (retry && !canRecheck.value) { await nextTick(); loginPage.value?.focusTitle(); }
+    else if (retry) { await nextTick(); loginPage.value?.focusRetry(); }
+    return;
+  }
+  rememberSession(true);
+  if (retry) { await nextTick(); focusWorkspace(); }
+  await load();
+}
+async function leaveErrorPage() {
+  discardSessionCheck();
+  sessionProblem.value = null;
+  loginError.value = "尚未確認登入狀態，可重新確認或直接登入。"; canRecheck.value = true;
+  history.replaceState(null, "", "/login");
+  await nextTick(); loginPage.value?.focusTitle();
+}
 async function login() {
   if (loginBusy.value) return;
   loginBusy.value = true; loginError.value = "";
+  discardSessionCheck();
   try {
     await sessionRequest("/pos-session");
     user.value = (await sessionRequest("/pos-session", "POST", { email: account.value.trim().toLowerCase(), password: password.value })).user;
     rememberSession(true);
+    canRecheck.value = false; sessionProblem.value = null;
     history.replaceState(null, "", "/"); await load();
   } catch (cause) { loginError.value = cause instanceof Error ? cause.message : "登入失敗。"; }
   finally { password.value = ""; loginBusy.value = false; }
 }
 async function logout() {
+  discardSessionCheck();
   heldOpen.value = false; heldOrders.value = []; heldReady.value = false;
-  loginError.value = ""; error.value = ""; notice.value = "";
+  loginError.value = ""; canRecheck.value = false; error.value = ""; notice.value = "";
   lastReceipt.value = null; paymentMethod.value = "cash"; billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
   history.replaceState(null, "", "/login");
   try { await sessionRequest("/pos-session", "DELETE"); rememberSession(false); }
@@ -239,15 +292,14 @@ async function restore(event: Event) {
 }
 onMounted(async () => {
   void loadDemo().then(value => { demo.value = value; });
-  try { user.value = (await sessionRequest("/pos-session")).user; if (user.value) { rememberSession(true); checking.value = false; await load(); } }
-  catch { loginError.value = "請先啟動本機後端以驗證登入。"; }
-  finally { checking.value = false; if (!user.value) history.replaceState(null, "", "/login"); }
+  await verifySession();
 });
 </script>
 <template>
   <p v-if="demo" class="demo-banner" aria-live="polite">這是示範環境，資料每 {{ demo.reset_minutes }} 分鐘重置；請勿輸入真實資料。</p>
   <main v-if="checking" class="login"><p aria-live="polite">正在驗證登入…</p></main>
-  <LoginPage v-else-if="!user" :dark="theme === 'dark'" :error="loginError" @theme="toggleTheme" @clear-password="password = ''">
+  <ErrorPage v-else-if="sessionProblem && !user" :kind="sessionProblem" :dark="theme === 'dark'" :retrying="sessionRetrying" :retry-failed="sessionRetryFailed" home-label="回到登入頁" @theme="toggleTheme" @retry="verifySession(true)" @home="leaveErrorPage" />
+  <LoginPage v-else-if="!user" ref="loginPage" :dark="theme === 'dark'" :error="loginError" :can-retry="canRecheck" :retrying="sessionRetrying" @retry="verifySession(true)" @theme="toggleTheme" @clear-password="password = ''">
       <p>開班前請連線，使用已建立的帳號登入。</p>
       <section v-if="demo" aria-label="示範帳號">
         <p>選擇角色即可帶入帳密。交易保存在目前瀏覽器。</p>
@@ -277,7 +329,7 @@ onMounted(async () => {
       <button :aria-current="page === 'close' ? 'page' : undefined" @click="page = 'close'"><ClipboardCheck :stroke-width="1.8" aria-hidden="true" :size="22"/>日結</button>
       <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><Archive :stroke-width="1.8" aria-hidden="true" :size="22"/>備份還原</button>
       <button :disabled="busy" @click="showHeld">掛單清單（{{ heldReady ? heldOrders.length : '—' }}）</button>
-      <span class="role-badge">{{ user.role === "manager" ? "店長" : "收銀員" }}</span>
+      <span class="role-badge">{{ roleLabels[user.role] }}</span>
       <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><LogOut :stroke-width="1.8" aria-hidden="true" :size="22"/>登出</button>
     </nav>
     <main class="content" :inert="mobile && billOpen">
@@ -286,7 +338,7 @@ onMounted(async () => {
         <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><component :is="online ? Wifi : WifiOff" :size="16" :stroke-width="1.8" aria-hidden="true" />{{ online ? '已連線' : '離線中' }}</span>
         <span v-if="online" class="network-note">交易保存在此裝置，尚未同步正式後端</span>
         <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input ref="searchInput" v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
-        <span class="user">{{ user.name }}<small>{{ user.role === 'manager' ? '店長' : '收銀員' }}</small></span>
+        <span class="user">{{ user.name }}<small>{{ roleLabels[user.role] }}</small></span>
         <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme"><component :is="theme==='dark' ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
       </header>
       <section v-if="!online || reconnected" class="network-banner" :class="online ? 'is-online' : 'is-offline'" role="status">

@@ -1,4 +1,6 @@
-export interface Cashier { id: number; name: string; role: "manager" | "cashier" }
+export type Role = "owner" | "manager" | "cashier";
+export interface Cashier { id: number; name: string; role: Role }
+export const roleLabels: Record<Role, string> = { owner: "老闆", manager: "店長", cashier: "收銀員" };
 /** status 為 0 代表連不上服務（沒有收到任何回應），不可當成伺服器錯誤。 */
 export class SessionError extends Error {
   readonly status: number;
