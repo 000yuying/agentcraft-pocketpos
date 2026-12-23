@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Archive, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
+import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
 import { assertEmptyCart, pendingHeldNotice, readHeldOrders, saveHeldOrder, takeHeldOrder, type HeldOrder } from "./heldOrders";
+import ShiftClose from "./components/ShiftClose.vue";
 import LoginPage from "./components/LoginPage.vue";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
@@ -266,11 +267,12 @@ onMounted(async () => {
         <button class="text-button" aria-describedby="revoke-help" @click="logout">清除上次登入狀態</button>
       </details>
   </LoginPage>
-  <div v-else class="workspace">
+  <div v-else class="workspace" :class="{ 'closing-workspace': page === 'close' }">
     <nav :inert="mobile && billOpen" class="rail" aria-label="主要導覽">
       <div class="brand rail-brand" aria-label="PocketPOS"><svg class="logo" width="44" height="44" viewBox="0 0 48 48" role="img" aria-label="PocketPOS"><rect x="5" y="17" width="38" height="26" rx="9" fill="var(--ac-primary)"/><circle cx="24" cy="15" r="10" fill="var(--ac-logo-coin)"/><path d="M14.2 17a10 10 0 0 0 19.6 0z" fill="var(--ac-logo-coin-shade)"/></svg></div>
       <button :aria-current="page === 'checkout' ? 'page' : undefined" @click="page = 'checkout'"><LayoutGrid :stroke-width="1.8" aria-hidden="true" :size="22"/>收銀</button>
       <button :aria-current="page === 'history' ? 'page' : undefined" @click="page = 'history'"><ReceiptText :stroke-width="1.8" aria-hidden="true" :size="22"/>交易紀錄</button>
+      <button :aria-current="page === 'close' ? 'page' : undefined" @click="page = 'close'"><ClipboardCheck :stroke-width="1.8" aria-hidden="true" :size="22"/>日結</button>
       <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><Archive :stroke-width="1.8" aria-hidden="true" :size="22"/>備份還原</button>
       <button :disabled="busy" @click="showHeld">掛單清單（{{ heldReady ? heldOrders.length : '—' }}）</button>
       <span class="role-badge">{{ user.role === "manager" ? "店長" : "收銀員" }}</span>
@@ -278,7 +280,7 @@ onMounted(async () => {
     </nav>
     <main class="content" :inert="mobile && billOpen">
       <header class="topbar">
-        <h1 ref="pageTitle" tabindex="-1">{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : '備份還原' }}</h1>
+        <h1 ref="pageTitle" tabindex="-1">{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : page === 'close' ? '交班日結' : '備份還原' }}</h1>
         <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><component :is="online ? Wifi : WifiOff" :size="16" :stroke-width="1.8" aria-hidden="true" />{{ online ? '已連線' : '離線中' }}</span>
         <span v-if="online" class="network-note">交易保存在此裝置，尚未同步正式後端</span>
         <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input ref="searchInput" v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
@@ -304,6 +306,7 @@ onMounted(async () => {
         </section>
         <UiState v-if="!filteredProducts.length" kind="empty" title="找不到商品" description="請換個關鍵字，或查看全部分類。" action="查看全部商品" @action="showAllProducts" /></div>
       </template>
+      <ShiftClose v-else-if="page === 'close'" />
       <section v-else-if="page === 'history'" class="panel">
         <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
         <ListSkeleton v-if="receiptsLoading && !ready" label="正在讀取此裝置交易…" />
