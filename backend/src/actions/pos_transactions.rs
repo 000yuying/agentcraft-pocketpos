@@ -92,7 +92,7 @@ pub async fn index(user: &User, filter: &str, search: &str, page: i64) -> larave
 
     let rows = db::query!(
         "SELECT t.id, t.user_id, t.shift_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
-            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.shift_id AS refund_shift_id, r.refunded_at, r.approved_by,
+            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.shift_id AS refund_shift_id, r.request_key AS refund_request_key, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
         JOIN users u ON u.id = t.user_id
@@ -124,6 +124,7 @@ pub async fn refund(
     id: i64,
     manager_account: &str,
     manager_password: &Password,
+    request_key: Option<&str>,
 ) -> laravel::Result<serde_json::Value> {
     visible(user, id).await?;
     let approver = verify_manager(manager_account, manager_password).await?;
@@ -139,8 +140,8 @@ pub async fn refund(
             let (now, amount) = (laravel::now(), sale.total);
             db::query!(
                 tx,
-                "INSERT INTO pos_refunds (transaction_id, requested_by, approved_by, shift_id, amount, refunded_at)
-                VALUES ({id}, {requested_by}, {approver}, {shift_id}, {amount}, {now})"
+                "INSERT INTO pos_refunds (transaction_id, requested_by, approved_by, shift_id, request_key, amount, refunded_at)
+                VALUES ({id}, {requested_by}, {approver}, {shift_id}, {request_key}, {amount}, {now})"
             )
             .insert()
             .await?;
@@ -150,8 +151,8 @@ pub async fn refund(
             }
         }
         let saved = find(id).await?;
-        // 同一位店長重送回原紀錄；其他人核准過則回 409。
-        if saved.approved_by != Some(approver) {
+        // 同一次操作重送回原紀錄；已由其他人或另一次操作退款則回 409，避免重複退現金。
+        if saved.approved_by != Some(approver) || saved.refund_request_key.as_deref() != request_key {
             return Err(laravel::abort(409));
         }
         response(saved)
@@ -186,7 +187,7 @@ async fn verify_manager(account: &str, password: &Password) -> laravel::Result<u
 async fn find(id: i64) -> laravel::Result<PosTransactionRow> {
     db::query!(
         "SELECT t.id, t.user_id, t.shift_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
-            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.shift_id AS refund_shift_id, r.refunded_at, r.approved_by,
+            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.shift_id AS refund_shift_id, r.request_key AS refund_request_key, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
         JOIN users u ON u.id = t.user_id

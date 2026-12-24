@@ -36,7 +36,7 @@ export function refundFailure(cause: unknown): string {
   const status = cause instanceof SessionError ? cause.status : 0;
   if (!status) return "連不上伺服器，無法確認是否已退款。恢復連線後用同一位店長再按一次，不會重複退款。";
   if (status === 422) return "店長帳號或密碼不正確。";
-  if (status === 409) return "這筆交易已由另一位店長核准退款。";
+  if (status === 409) return "這筆交易先前已經退款，請勿再退現金。";
   if (status === 429) return "嘗試過於頻繁，請等一分鐘再試。";
   if (status === 401 || status === 419) return "登入已過期，請重新登入後再試。";
   return `伺服器沒有完成退款（HTTP ${status}），請稍後再試。`;

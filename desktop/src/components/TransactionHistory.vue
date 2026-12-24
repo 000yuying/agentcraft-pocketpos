@@ -45,12 +45,15 @@ onUnmounted(() => { clearTimeout(typing); latest++; });
 const refunding = ref<ServerTransaction | null>(null), account = ref(""), password = ref(""), busy = ref(false), refundError = ref("");
 function ask() { refunding.value = selected.value; refundError.value = ""; password.value = ""; }
 function dismiss() { if (!busy.value) { refunding.value = null; password.value = ""; } }
+// 每次退款操作一個編號，回應遺失後重按沿用；別台裝置已退款時後端才分得出來。
+const refundKeys = new Map<number, string>();
 async function refund() {
   const row = refunding.value;
   if (!row || busy.value || !account.value.trim() || !password.value) return;
   busy.value = true; refundError.value = "";
+  if (!refundKeys.has(row.id)) refundKeys.set(row.id, crypto.randomUUID());
   try {
-    const saved: ServerTransaction = await sessionRequest(`/pos-transactions/${row.id}/refund`, "POST", { manager_account: account.value, manager_password: password.value });
+    const saved: ServerTransaction = await sessionRequest(`/pos-transactions/${row.id}/refund`, "POST", { manager_account: account.value, manager_password: password.value, request_key: refundKeys.get(row.id) });
     rows.value = rows.value.map((item) => (item.id === saved.id ? saved : item));
     refunding.value = null; account.value = "";
     emit("refunded");

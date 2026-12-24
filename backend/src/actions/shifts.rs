@@ -121,12 +121,22 @@ pub async fn show(user: &User, id: i64) -> laravel::Result<Shift> {
     Ok(shift)
 }
 
+/// 由交易與退款自動產生的現金紀錄，不開放手動新增或修改。
+fn is_generated(request_key: &str) -> bool {
+    request_key.starts_with("sale:") || request_key.starts_with("refund:")
+}
+
 pub async fn store_transaction(
     user: &User,
     id: i64,
     request_key: &str,
     cash_amount: i64,
 ) -> laravel::Result<ShiftTransaction> {
+    if is_generated(request_key) {
+        let mut errors = InvalidInput::new();
+        errors.add("request_key", "這個編號保留給交易與退款使用。");
+        return Err(errors.into());
+    }
     db::transaction(async |tx| {
         let shift = lock(user, id).await?;
         ensure_open(&shift)?;
@@ -163,6 +173,16 @@ pub async fn update_transaction(
     db::transaction(async |tx| {
         let shift = lock(user, id).await?;
         ensure_open(&shift)?;
+        let request_key = db::query!(
+            tx,
+            "SELECT request_key FROM shift_transactions WHERE id = {transaction_id} AND shift_id = {id}"
+        )
+        .scalar::<String>()
+        .await?
+        .or_abort(404)?;
+        if is_generated(&request_key) {
+            return Err(laravel::abort(409));
+        }
         let now = laravel::now();
         let changed = db::query!(
             tx,
