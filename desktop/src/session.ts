@@ -1,5 +1,5 @@
 export type Role = "owner" | "manager" | "cashier";
-export interface Cashier { id: number; name: string; role: Role }
+export interface Cashier { id: number; name: string; email: string; role: Role }
 export const roleLabels: Record<Role, string> = { owner: "老闆", manager: "店長", cashier: "收銀員" };
 /** status 為 0 代表連不上服務（沒有收到任何回應），不可當成伺服器錯誤。 */
 export class SessionError extends Error {
@@ -9,7 +9,7 @@ export class SessionError extends Error {
 export async function sessionRequest(path: string, method = "GET", body?: object) {
   const token = document.cookie.split("; ").find(row => row.startsWith("XSRF-TOKEN="))?.slice(11);
   const response = await fetch(path, {
-    method, credentials: "same-origin", cache: "no-store",
+    method, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000),
     headers: { Accept: "application/json", "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": decodeURIComponent(token) } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   }).catch(() => { throw new SessionError(0, "連不上服務，請確認網路後再試。"); });

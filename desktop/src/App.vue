@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { roleLabels, sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
@@ -93,9 +93,11 @@ async function login() {
 }
 async function logout() {
   discardSessionCheck();
+  const waiting = uploadState.value.pending;
   heldOpen.value = false; heldOrders.value = []; heldReady.value = false;
   loginError.value = ""; canRecheck.value = false; error.value = ""; notice.value = "";
-  lastReceipt.value = null; paymentMethod.value = "cash"; billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; ready.value = false;
+  lastReceipt.value = null; paymentMethod.value = "cash"; billOpen.value = false; page.value = "checkout"; user.value = null; cart.value = []; paid.value = ""; receipts.value = []; uploads.value = []; ready.value = false;
+  if (waiting) loginError.value = `還有 ${waiting} 筆交易待上傳，已保存在此裝置；用同一個帳號登入後會自動補傳。`;
   history.replaceState(null, "", "/login");
   try { await sessionRequest("/pos-session", "DELETE"); rememberSession(false); }
   catch { loginError.value = "已本機鎖定；後端登出未完成，請恢復連線後按「清除上次登入狀態」。"; }
@@ -114,7 +116,8 @@ import { products, categories, productPhoto } from "./catalog";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { readBackup, writeBackup } from "./backups";
-import { readReceipts, saveReceipt, restoreReceipts } from "./receipts";
+import { readReceipts, readUploads, restoreReceipts, saveReceipt, saveUpload } from "./receipts";
+import { newUpload, uploadLabel, uploadPending, uploadSummary, type Upload, type UploadStop } from "./uploads";
 const billOpen = ref(false), billPanel = ref<HTMLElement | null>(null), billTrigger = ref<HTMLButtonElement | null>(null);
 const mobile = ref(matchMedia("(max-width:639px)").matches);
 const mobileQuery = matchMedia("(max-width:639px)");
@@ -237,6 +240,46 @@ async function load() {
     error.value = cause instanceof Error ? cause.message : "本機儲存無法使用。";
   } finally { receiptsLoading.value = false; }
 }
+const uploads = ref<Upload[]>([]), uploading = ref(false), uploadStop = ref<UploadStop>(null), uploadedCount = ref(0);
+const uploadState = computed(() => uploadSummary(uploads.value, user.value?.email ?? ""));
+const uploadOf = (id: string) => uploadLabel(uploads.value.find((row) => row.receiptId === id));
+const uploadNote = computed(() => {
+  const { pending } = uploadState.value;
+  if (!pending) return "交易會自動上傳";
+  if (uploadStop.value === "login") return `${pending} 筆待上傳，請重新登入`;
+  return uploading.value ? `正在上傳 ${pending} 筆交易…` : `${pending} 筆待上傳`;
+});
+// 上傳不影響收銀：交易一定先存在本機，失敗就留在待上傳，稍後再試。
+let uploadAgain = false;
+async function upload() {
+  const account = user.value?.email;
+  if (!account || !ready.value || !online.value) return;
+  if (uploading.value) { uploadAgain = true; return; }
+  uploading.value = true;
+  const active = () => user.value?.email === account;
+  try {
+    do {
+      uploadAgain = false;
+      const rows = await readUploads();
+      if (!active()) return;
+      uploads.value = rows;
+      if (!uploadState.value.pending) { uploadStop.value = null; continue; }
+      uploadStop.value = await uploadPending({
+        account, active, receipts: receipts.value, uploads: rows,
+        send: (body) => sessionRequest("/pos-transactions", "POST", body),
+        save: async (row) => {
+          await saveUpload(row);
+          if (active()) uploads.value = uploads.value.map((item) => (item.receiptId === row.receiptId ? row : item));
+          if (row.state === "uploaded") uploadedCount.value++;
+        },
+      });
+    } while (uploadAgain && active());
+  } catch { uploadStop.value = "connection"; }
+  finally { uploading.value = false; if (uploadAgain) { uploadAgain = false; void upload(); } }
+}
+watch([ready, online], () => { if (!online.value) uploadedCount.value = 0; void upload(); });
+const uploadTimer = setInterval(() => { if (uploadState.value.pending && uploadStop.value !== "login") void upload(); }, 30000);
+onUnmounted(() => clearInterval(uploadTimer));
 async function checkout() {
   if (!user.value || busy.value || !ready.value || paymentMethod.value !== "cash") return;
   busy.value = true;
@@ -250,13 +293,16 @@ async function checkout() {
       crypto.randomUUID(),
       new Date().toISOString()
     );
-    await saveReceipt(receipt);
+    const waiting = newUpload(receipt, user.value);
+    await saveReceipt(receipt, waiting);
     receipts.value.unshift(receipt);
+    uploads.value.push(waiting);
     lastReceipt.value = receipt;
     cart.value = [];
     paid.value = "";
     closeBill();
     notice.value = `交易已儲存在此裝置，找零 ${money(receipt.change)}。`;
+    void upload();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "交易未儲存。";
   } finally {
@@ -336,14 +382,14 @@ onMounted(async () => {
       <header class="topbar">
         <h1 ref="pageTitle" tabindex="-1">{{ page === 'checkout' ? '收銀台' : page === 'history' ? '交易紀錄' : page === 'close' ? '交班日結' : '備份還原' }}</h1>
         <span class="connection" :class="online ? 'connected' : 'offline'" aria-live="polite"><component :is="online ? Wifi : WifiOff" :size="16" :stroke-width="1.8" aria-hidden="true" />{{ online ? '已連線' : '離線中' }}</span>
-        <span v-if="online" class="network-note">交易保存在此裝置，尚未同步正式後端</span>
+        <span v-if="online" class="network-note">{{ uploadNote }}</span>
         <label v-if="page === 'checkout'" class="search"><Search :stroke-width="1.8" aria-hidden="true" :size="22"/><input ref="searchInput" v-model="search" aria-label="搜尋商品" type="search" placeholder="搜尋商品" /></label>
         <span class="user">{{ user.name }}<small>{{ roleLabels[user.role] }}</small></span>
         <button aria-label="切換深色模式" :aria-pressed="theme === 'dark'" @click="toggleTheme"><component :is="theme==='dark' ? Sun : Moon" :stroke-width="1.8" aria-hidden="true" /></button>
       </header>
       <section v-if="!online || reconnected" class="network-banner" :class="online ? 'is-online' : 'is-offline'" role="status">
         <component :is="online ? Wifi : WifiOff" :size="20" :stroke-width="1.8" aria-hidden="true" />
-        <div><strong>{{ online ? '瀏覽器已恢復連線' : '離線中 · 只能收現金' }}</strong><p v-if="online">不代表後端可用；交易仍僅保存在此裝置，尚未同步。</p><p v-else><span class="banner-detail">交易保存在此裝置，可繼續現金結帳。</span>請勿重新整理<span class="banner-detail">；備份與還原需連線驗權</span>。</p></div>
+        <div><strong>{{ online ? '瀏覽器已恢復連線' : '離線中 · 只能收現金' }}</strong><p v-if="online">{{ uploadState.pending ? uploadNote : uploadedCount ? `斷線期間的交易已補傳（${uploadedCount} 筆）。` : '沒有待上傳的交易。' }}</p><p v-else><span class="banner-detail">交易先存在此裝置，恢復連線後自動補傳。</span>請勿重新整理<span class="banner-detail">；備份與還原需連線驗權</span>。</p></div>
         <button v-if="online" @click="dismissReconnected">知道了</button>
       </section>
       <p v-if="error && !billOpen" role="alert" class="error">{{ error }} <button v-if="!ready || receiptsFailed" @click="load">重試本機儲存</button></p>
@@ -363,12 +409,18 @@ onMounted(async () => {
       <ShiftClose v-else-if="page === 'close'" />
       <section v-else-if="page === 'history'" class="panel">
         <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
+        <div v-if="uploadState.pending || uploadState.rejected || uploadState.others" class="upload-status" role="status">
+          <p v-if="uploadState.pending">{{ uploadNote }}<template v-if="!online">，恢復連線後自動補傳。</template><template v-else-if="uploadStop === 'connection'">。暫時連不上伺服器，每 30 秒會再試一次。</template><template v-else-if="uploadStop === 'login'">。登入已過期，登出後再用同一個帳號登入就會補傳。</template></p>
+          <p v-if="uploadState.others">{{ uploadState.otherNames.join('、') }}有 {{ uploadState.others }} 筆待上傳，需由本人登入後補傳。</p>
+          <p v-if="uploadState.rejected">{{ uploadState.rejected }} 筆無法上傳，請店長核對下方標示的原因。</p>
+          <button v-if="online && uploadState.pending && uploadStop !== 'login'" :disabled="uploading" @click="upload">{{ uploading ? '上傳中…' : '立即補傳' }}</button>
+        </div>
         <ListSkeleton v-if="receiptsLoading && !ready" label="正在讀取此裝置交易…" />
         <UiState v-if="ready && !receiptsLoading && !receiptsFailed && !receipts.length" kind="empty" title="尚無交易" description="完成收款後可在這裡查閱；只顯示此裝置的交易。" action="回收銀台開始第一筆" @action="page = 'checkout'" />
         <article v-for="receipt in receipts" :key="receipt.id" class="receipt">
           <div class="row"><strong>{{ money(receipt.total) }}</strong><time :datetime="receipt.createdAt">{{ new Date(receipt.createdAt).toLocaleString('zh-TW') }}</time></div>
           <p>{{ receipt.lines.map(line => `${line.name} × ${line.quantity}`).join('、') }}</p>
-          <p>實收 {{ money(receipt.paid) }} · 找零 {{ money(receipt.change) }}</p><span class="local-badge">僅本機保存</span>
+          <p>實收 {{ money(receipt.paid) }} · 找零 {{ money(receipt.change) }}</p><span class="local-badge" :data-tone="uploadOf(receipt.id).tone">{{ uploadOf(receipt.id).text }}</span>
           <small class="receipt-id">交易編號 {{ receipt.id }}</small>
         </article>
       </section>
@@ -380,7 +432,7 @@ onMounted(async () => {
         <label for="restore">還原交易備份（最多 5 MiB）</label><input id="restore" type="file" accept="application/json,.json" :disabled="!online || busy || !ready" @change="restore" />
         <p v-if="busy" aria-live="polite">正在還原交易，請稍候…</p>
       </section>
-      <details class="about"><summary>關於此示範</summary><p>PocketPOS 本機收銀驗證版。交易僅存在此瀏覽器，尚未同步正式後端。不處理真實金流或發票；原生封裝、離線冷啟動與退款待驗證。</p></details>
+      <details class="about"><summary>關於此示範</summary><p>PocketPOS 本機收銀驗證版。交易先存在此瀏覽器，再上傳到後端。不處理真實金流或發票；原生封裝、離線冷啟動與退款待驗證。</p></details>
     </main>
     <div v-if="mobile && billOpen" class="bill-backdrop" @click="closeBill"></div>
     <div v-if="page === 'checkout'" class="bill-summary" :inert="billOpen"><span v-if="cart.length">{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件 · <strong>合計 {{ money(total) }}</strong></span><span v-else>{{ lastReceipt ? `上一筆找零 ${money(lastReceipt.change)}` : "尚未加入商品" }}</span><button ref="billTrigger" class="primary" :disabled="!cart.length && !lastReceipt" @click="openBill">{{ !cart.length && lastReceipt ? "查看收據" : "查看帳單" }}</button></div>
@@ -392,7 +444,7 @@ onMounted(async () => {
         <p>{{ new Date(lastReceipt.createdAt).toLocaleString('zh-TW') }}<br /><span :title="lastReceipt.id">交易編號 {{ lastReceipt.id.slice(0, 8) }}</span></p>
         <p v-for="line in lastReceipt.lines" :key="line.id" class="row"><span>{{ line.name }} × {{ line.quantity }}</span><strong>{{ money(line.price * line.quantity) }}</strong></p>
         <p class="row"><span>合計</span><strong>{{ money(lastReceipt.total) }}</strong></p><p class="row"><span>實收</span><strong>{{ money(lastReceipt.paid) }}</strong></p><p class="row"><span>找零</span><strong>{{ money(lastReceipt.change) }}</strong></p>
-        <p><small>僅本機保存，未連接收據印表機</small></p><button @click="lastReceipt = null">開始下一筆</button>
+        <p><small>{{ uploadOf(lastReceipt.id).text }}，未連接收據印表機</small></p><button @click="lastReceipt = null">開始下一筆</button>
       </section><p v-else-if="!cart.length" class="empty">帳單還是空的，點左邊的商品加入帳單。</p>
       <ul class="cart"><li v-for="line in cart" :key="line.id">
         <img class="cart-photo" :src="productPhoto(line.id)" alt="" />
