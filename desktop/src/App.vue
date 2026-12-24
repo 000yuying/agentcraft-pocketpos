@@ -7,6 +7,7 @@ import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
 import { assertEmptyCart, pendingHeldNotice, readHeldOrders, saveHeldOrder, takeHeldOrder, type HeldOrder } from "./heldOrders";
 import ShiftClose from "./components/ShiftClose.vue";
+import TransactionHistory from "./components/TransactionHistory.vue";
 import LoginPage from "./components/LoginPage.vue";
 import { publishCustomerDisplay } from "./customerDisplay";
 import ErrorPage from "./components/ErrorPage.vue";
@@ -144,6 +145,7 @@ const methods = computed(() => paymentOptions(online.value));
 const change = computed(() => changeState(total.value, paid.value, paymentMethod.value));
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "⌫"];
 const quantity = (id: string) => cart.value.find(line => line.id === id)?.quantity ?? 0;
+const historySource = ref<"server" | "local">("server");
 const page = ref("checkout"), search = ref(""), category = ref("全部");
 const online = ref(navigator.onLine);
 const theme = ref("light");
@@ -449,6 +451,12 @@ onMounted(async () => {
       </template>
       <ShiftClose v-else-if="page === 'close'" v-model:result="shiftResult" :shift="shift" :error="shiftError" :online="online" :pending="uploadState.pending" :rejected="uploadState.rejected" :held="heldOrders.length" :uploading="uploading" :lock="lockShift" :save="saveShift" @refresh="loadShift" @upload="upload" @held="showHeld" @checkout="page = 'checkout'" />
       <section v-else-if="page === 'history'" class="panel">
+        <div class="history-tabs" role="group" aria-label="交易來源">
+          <button :aria-pressed="historySource === 'server'" @click="historySource = 'server'">所有交易</button>
+          <button :aria-pressed="historySource === 'local'" @click="historySource = 'local'">此裝置{{ uploadState.pending + uploadState.rejected ? `（${uploadState.pending + uploadState.rejected} 筆未上傳）` : '' }}</button>
+        </div>
+        <TransactionHistory v-if="historySource === 'server'" :online="online" :own-only="user.role === 'cashier'" :on-shift="!!shift" :uploaded="uploads.filter(row => row.state === 'uploaded').length" @refunded="loadShift" />
+        <template v-else>
         <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
         <div v-if="uploadState.pending || uploadState.rejected || uploadState.others" class="upload-status" role="status">
           <p v-if="uploadState.pending">{{ uploadNote }}<template v-if="!online">，恢復連線後自動補傳。</template><template v-else-if="uploadStop === 'connection'">。暫時連不上伺服器，每 30 秒會再試一次。</template><template v-else-if="uploadStop === 'login'">。登入已過期，登出後再用同一個帳號登入就會補傳。</template></p>
@@ -464,6 +472,7 @@ onMounted(async () => {
           <p>實收 {{ money(receipt.paid) }} · 找零 {{ money(receipt.change) }}</p><span class="local-badge" :data-tone="uploadOf(receipt.id).tone">{{ uploadOf(receipt.id).text }}</span>
           <small class="receipt-id">交易編號 {{ receipt.id }}</small>
         </article>
+        </template>
       </section>
       <section v-else-if="page === 'backup' && user.role === 'manager'" class="panel backup">
         <h2>交易備份與還原</h2>
@@ -473,7 +482,7 @@ onMounted(async () => {
         <label for="restore">還原交易備份（最多 5 MiB）</label><input id="restore" type="file" accept="application/json,.json" :disabled="!online || busy || !ready" @change="restore" />
         <p v-if="busy" aria-live="polite">正在還原交易，請稍候…</p>
       </section>
-      <details class="about"><summary>關於此示範</summary><p>PocketPOS 本機收銀驗證版。交易先存在此瀏覽器，再上傳到後端。不處理真實金流或發票；原生封裝、離線冷啟動與退款待驗證。</p></details>
+      <details class="about"><summary>關於此示範</summary><p>PocketPOS 本機收銀驗證版。交易先存在此瀏覽器，再上傳到後端。不處理真實金流或發票，退款只留紀錄；原生封裝與離線冷啟動待驗證。</p></details>
     </main>
     <div v-if="mobile && billOpen" class="bill-backdrop" @click="closeBill"></div>
     <div v-if="page === 'checkout'" class="bill-summary" :inert="billOpen"><span v-if="cart.length">{{ cart.reduce((sum, line) => sum + line.quantity, 0) }} 件 · <strong>合計 {{ money(total) }}</strong></span><span v-else>{{ lastReceipt ? `上一筆找零 ${money(lastReceipt.change)}` : "尚未加入商品" }}</span><button ref="billTrigger" class="primary" :disabled="!cart.length && !lastReceipt" @click="openBill">{{ !cart.length && lastReceipt ? "查看收據" : "查看帳單" }}</button></div>

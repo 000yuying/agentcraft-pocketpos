@@ -565,3 +565,8 @@ button:disabled { transform:none; filter:none; border-color:var(--ac-border); }
 .upload-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:12px 0; padding:12px 16px; border-radius:12px; background:var(--ac-warning-bg); color:var(--ac-warning); }
 .upload-status p { margin:0; flex:1 1 260px; line-height:1.7; }
 .upload-status button { min-height:44px; border:1px solid currentColor; border-radius:8px; background:transparent; color:inherit; padding:8px 16px; }
+
+/* 交易紀錄來源切換 */
+.history-tabs { display:inline-flex; gap:4px; padding:4px; margin-bottom:16px; border-radius:14px; background:var(--ac-key); }
+.history-tabs button { min-height:44px; padding:0 16px; border:0; border-radius:10px; background:transparent; color:var(--ac-text-muted); font-weight:600; box-shadow:none; }
+.history-tabs button[aria-pressed=true] { background:var(--ac-surface); color:var(--ac-text); }
