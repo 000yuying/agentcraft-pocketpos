@@ -292,20 +292,27 @@ function saveShift(next: CurrentShift | null, result: ShiftResult | null) {
   shiftVersion++;
   if (user.value) { shift.value = next; shiftResult.value = result; shiftError.value = ""; }
 }
-let shiftLoading: Promise<void> | null = null;
+let shiftLoading: Promise<void> | null = null, shiftAgain = false;
+/** 查詢途中又要求更新時再查一次，避免停在補傳完成前的舊金額。 */
 function loadShift(): Promise<void> {
-  const account = user.value?.email;
-  if (!account || !online.value) return Promise.resolve();
-  shiftLoading ??= (async () => {
-    const version = shiftVersion;
-    try {
-      const body = await sessionRequest("/pos-shifts/current");
-      if (user.value?.email === account && version === shiftVersion) { shift.value = body.shift; shiftError.value = ""; }
-    } catch (cause) {
-      if (user.value?.email === account) shiftError.value = cause instanceof SessionError && cause.status === 403 ? "這個帳號不能開班與日結，請使用收銀員或店長帳號。" : cause instanceof Error ? cause.message : "讀取班次失敗。";
-    } finally { shiftLoading = null; }
+  if (!user.value || !online.value) return Promise.resolve();
+  if (shiftLoading) { shiftAgain = true; return shiftLoading; }
+  shiftLoading = (async () => {
+    try { do { shiftAgain = false; await fetchShift(); } while (shiftAgain); }
+    finally { shiftLoading = null; }
   })();
   return shiftLoading;
+}
+async function fetchShift() {
+  const account = user.value?.email, version = shiftVersion;
+  if (!account) return;
+  const current = () => user.value?.email === account && version === shiftVersion;
+  try {
+    const body = await sessionRequest("/pos-shifts/current");
+    if (current()) { shift.value = body.shift; shiftError.value = ""; }
+  } catch (cause) {
+    if (current()) shiftError.value = cause instanceof SessionError && cause.status === 403 ? "這個帳號不能開班與日結，請使用收銀員或店長帳號。" : cause instanceof Error ? cause.message : "讀取班次失敗。";
+  }
 }
 watch([ready, online], () => { if (!ready.value) { shift.value = undefined; shiftError.value = ""; shiftResult.value = null; } else void loadShift(); });
 watch(page, () => { if (page.value === "close") void loadShift(); });
