@@ -11,8 +11,11 @@ const props = defineProps<{
   /** undefined 是尚未讀到，null 是確定沒有開班。 */
   shift: CurrentShift | null | undefined;
   error: string; online: boolean; pending: number; rejected: number; held: number; uploading: boolean;
+  /** 送出期間切換頁面時本元件會卸載，emit 不再送達；結果改用函式直接交給主畫面。 */
+  lock: (busy: boolean) => void;
+  save: (shift: CurrentShift | null, result: ShiftResult | null) => void;
 }>();
-const emit = defineEmits<{ refresh: []; opened: [shift: CurrentShift]; upload: []; held: []; checkout: [] }>();
+const emit = defineEmits<{ refresh: []; upload: []; held: []; checkout: [] }>();
 const result = defineModel<ShiftResult | null>("result", { required: true });
 
 const counts = ref(denominations.map(() => "0")), reason = ref(""), opening = ref("");
@@ -54,7 +57,7 @@ const failure = (cause: unknown) => {
 let openKey = "";
 async function open() {
   if (busy.value || amount.value === null) return;
-  busy.value = true; message.value = "";
+  busy.value = true; props.lock(true); message.value = "";
   try {
     // 可能已在其他裝置或分頁開班，沿用既有班次。
     const existing = (await sessionRequest("/pos-shifts/current")).shift;
@@ -63,24 +66,24 @@ async function open() {
       await sessionRequest("/pos-shifts", "POST", { request_key: openKey, opening_cash: amount.value });
     }
     const shift: CurrentShift = existing ?? (await sessionRequest("/pos-shifts/current")).shift;
-    openKey = ""; opening.value = ""; result.value = null;
+    openKey = ""; opening.value = "";
     counts.value = denominations.map(() => "0"); reason.value = "";
-    emit("opened", shift);
+    props.save(shift, null);
     if (existing) message.value = "你已經開過班，沿用原本的班次與零用金。";
   } catch (cause) {
     // 409：上一次其實已開班成功，但零用金不同。
     if (cause instanceof SessionError && cause.status === 409) openKey = "";
     message.value = failure(cause);
-  } finally { busy.value = false; }
+  } finally { busy.value = false; props.lock(false); }
 }
 async function close() {
   const shift = props.shift;
   if (busy.value || !shift || total.value === null || blockers.value.length || needsReason.value) return;
-  busy.value = true; message.value = "";
+  busy.value = true; props.lock(true); message.value = "";
   try {
     const latest: CurrentShift | null = (await sessionRequest("/pos-shifts/current")).shift;
     if (latest?.id === shift.id && latest.expected_cash !== shift.expected_cash) {
-      emit("opened", latest);
+      props.save(latest, null);
       message.value = "本班金額剛更新，請重新核對差額後再確認。";
       return;
     }
@@ -89,10 +92,9 @@ async function close() {
       difference_reason: difference.value ? reason.value : null,
     });
     await sessionRequest(`/pos-shifts/${shift.id}/end`, "POST");
-    result.value = closed;
-    emit("refresh");
+    props.save(null, closed);
   } catch (cause) { message.value = failure(cause); }
-  finally { busy.value = false; }
+  finally { busy.value = false; props.lock(false); }
 }
 </script>
 <template>

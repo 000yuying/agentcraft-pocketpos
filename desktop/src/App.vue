@@ -283,14 +283,24 @@ const uploadTimer = setInterval(() => { if (uploadState.value.pending && uploadS
 onUnmounted(() => clearInterval(uploadTimer));
 /** undefined 是尚未讀到，null 是確定沒有開班。 */
 const shift = ref<CurrentShift | null>(), shiftError = ref(""), shiftResult = ref<ShiftResult | null>(null);
+/** 開班或日結送出期間暫停收款，避免交易記到錯的班次。 */
+const shiftBusy = ref(false);
+const lockShift = (busy: boolean) => { shiftBusy.value = busy; };
+// 開班或日結後，較早送出的查詢結果已過時，不採用。
+let shiftVersion = 0;
+function saveShift(next: CurrentShift | null, result: ShiftResult | null) {
+  shiftVersion++;
+  if (user.value) { shift.value = next; shiftResult.value = result; shiftError.value = ""; }
+}
 let shiftLoading: Promise<void> | null = null;
 function loadShift(): Promise<void> {
   const account = user.value?.email;
   if (!account || !online.value) return Promise.resolve();
   shiftLoading ??= (async () => {
+    const version = shiftVersion;
     try {
       const body = await sessionRequest("/pos-shifts/current");
-      if (user.value?.email === account) { shift.value = body.shift; shiftError.value = ""; }
+      if (user.value?.email === account && version === shiftVersion) { shift.value = body.shift; shiftError.value = ""; }
     } catch (cause) {
       if (user.value?.email === account) shiftError.value = cause instanceof SessionError && cause.status === 403 ? "這個帳號不能開班與日結，請使用收銀員或店長帳號。" : cause instanceof Error ? cause.message : "讀取班次失敗。";
     } finally { shiftLoading = null; }
@@ -302,6 +312,7 @@ watch(page, () => { if (page.value === "close") void loadShift(); });
 watch(uploading, () => { if (!uploading.value && page.value === "close") void loadShift(); });
 async function checkout() {
   if (!user.value || busy.value || !ready.value || paymentMethod.value !== "cash") return;
+  if (shiftBusy.value) { error.value = "正在開班或日結，完成後再收款。"; return; }
   busy.value = true;
   error.value = "";
   notice.value = "";
@@ -429,7 +440,7 @@ onMounted(async () => {
         </section>
         <UiState v-if="!filteredProducts.length" kind="empty" title="找不到商品" description="請換個關鍵字，或查看全部分類。" action="查看全部商品" @action="showAllProducts" /></div>
       </template>
-      <ShiftClose v-else-if="page === 'close'" v-model:result="shiftResult" :shift="shift" :error="shiftError" :online="online" :pending="uploadState.pending" :rejected="uploadState.rejected" :held="heldOrders.length" :uploading="uploading" @refresh="loadShift" @opened="shift = $event" @upload="upload" @held="showHeld" @checkout="page = 'checkout'" />
+      <ShiftClose v-else-if="page === 'close'" v-model:result="shiftResult" :shift="shift" :error="shiftError" :online="online" :pending="uploadState.pending" :rejected="uploadState.rejected" :held="heldOrders.length" :uploading="uploading" :lock="lockShift" :save="saveShift" @refresh="loadShift" @upload="upload" @held="showHeld" @checkout="page = 'checkout'" />
       <section v-else-if="page === 'history'" class="panel">
         <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
         <div v-if="uploadState.pending || uploadState.rejected || uploadState.others" class="upload-status" role="status">

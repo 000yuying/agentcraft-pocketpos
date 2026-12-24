@@ -36,8 +36,19 @@ try {
     await page.getByRole('button', { name: '去開班' }).click();
     const opening = region.getByLabel('開班零用金'), open = region.getByRole('button', { name: '開班', exact: true });
     await opening.fill('-5'); await region.getByText('請輸入 0 以上的整數金額。').waitFor(); assert.equal(await open.isDisabled(), true);
-    await opening.fill('1000'); await shot('shift-open'); await open.click();
-    await region.getByText('應有現金').waitFor();
+    await opening.fill('1000'); await shot('shift-open');
+    // 開班送出後立刻切頁：完成前不能收款，完成後主畫面仍知道已開班。
+    let release; const held = new Promise(done => { release = done; });
+    await page.route('**/pos-shifts', async route => { await held; await route.continue(); });
+    await open.click(); await nav('收銀');
+    await page.getByRole('button', { name: /^紅茶/ }).click();
+    if (mobile) await page.getByRole('button', { name: '查看帳單', exact: true }).click();
+    await page.getByLabel('現金實收').fill('100'); await page.getByRole('button', { name: /^收款/ }).click();
+    await page.getByText('正在開班或日結，完成後再收款。').waitFor();
+    release(); await page.getByText('尚未開班，現在結帳不會計入日結。').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: '減少紅茶', exact: true }).click();
+    if (mobile) await page.getByRole('button', { name: '關閉帳單' }).click();
+    await nav('日結'); await region.getByRole('heading', { name: '對帳' }).waitFor();
     assert.equal(await row('應有現金'), '$1,000', '開班前的交易不計入');
 
     await sell(); await nav('日結');
