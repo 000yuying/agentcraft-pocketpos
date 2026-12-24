@@ -1,5 +1,6 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 
 use crate::{actions::pos_transactions, models::User, pos_sale::SaleLine};
 
@@ -14,6 +15,8 @@ pub struct StoreTransaction {
     paid: i64,
     #[validate(required)]
     lines: Vec<Line>,
+    /// 收銀台結帳時間；斷線補傳時使用，未提供則採收件時間。
+    sold_at: Option<Timestamp>,
 }
 
 #[laravel::input]
@@ -68,7 +71,15 @@ pub async fn store(
         })
         .collect();
     Ok(Json(
-        pos_transactions::store(&user, &input.receipt_id, &input.payment_method, input.paid, lines).await?,
+        pos_transactions::store(
+            &user,
+            &input.receipt_id,
+            &input.payment_method,
+            input.paid,
+            lines,
+            input.sold_at,
+        )
+        .await?,
     ))
 }
 

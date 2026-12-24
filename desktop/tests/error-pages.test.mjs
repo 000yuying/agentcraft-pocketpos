@@ -82,7 +82,7 @@ const sessionCode = ts.transpileModule(
 function verifier(outcomes, extra = {}) {
   const initial = {
     user: null, checking: true, loginBusy: false, loginError: '', sessionProblem: null, sessionRetrying: false, sessionRetryFailed: false, canRecheck: false, loginPage: null,
-    account: '', password: '', heldOpen: false, heldOrders: [], heldReady: false, error: '', notice: '', lastReceipt: null, paymentMethod: 'cash', billOpen: false, page: 'checkout', cart: [], paid: '', receipts: [], ready: false, ...extra,
+    account: '', password: '', heldOpen: false, heldOrders: [], heldReady: false, error: '', notice: '', lastReceipt: null, paymentMethod: 'cash', billOpen: false, page: 'checkout', cart: [], paid: '', receipts: [], uploads: [], uploadState: { pending: 0 }, ready: false, ...extra,
   };
   const state = Object.fromEntries(Object.entries(initial).map(([name, value]) => [name, { value }]));
   const calls = { load: 0, checks: 0 };

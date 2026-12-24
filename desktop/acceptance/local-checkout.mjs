@@ -17,6 +17,8 @@ if (!process.env.POS_TEST_ACCOUNT || !process.env.POS_TEST_PASSWORD) {
   throw new Error("請以環境變數提供已建立的測試店長 POS_TEST_ACCOUNT、POS_TEST_PASSWORD。");
 }
 async function signIn(page) {
+  // 手機版預設就是帳號密碼登入。
+  if (page.viewportSize().width >= 640) await page.getByText("改用帳號密碼登入", { exact: true }).click();
   await page.getByLabel("帳號", { exact: true }).fill(process.env.POS_TEST_ACCOUNT);
   await page.getByLabel("密碼", { exact: true }).fill(process.env.POS_TEST_PASSWORD);
   await page.getByRole("button", { name: "登入", exact: true }).click();

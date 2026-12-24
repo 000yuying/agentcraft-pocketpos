@@ -1,9 +1,11 @@
 use laravel::db;
 use laravel::hash::{self, Password};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 
 use crate::models::{PosTransactionRow, User};
+use crate::permissions::{Permission, Role, authorize};
 use crate::pos_sale::{self, SaleError, SaleLine};
 
 pub const PER_PAGE: i64 = 50;
@@ -14,19 +16,22 @@ pub async fn store(
     payment_method: &str,
     paid: i64,
     lines: Vec<SaleLine>,
+    sold_at: Option<Timestamp>,
 ) -> laravel::Result<serde_json::Value> {
-    authorize_role(user)?;
+    authorize(user, Permission::Checkout)?;
     let totals = pos_sale::calculate(payment_method, paid, &lines).map_err(validation_error)?;
     let (total, change) = (totals.total, totals.change);
     let lines = serde_json::to_string(&lines)?;
     let user_id = user.id;
     db::transaction(async |tx| {
         let now = laravel::now();
+        // 裝置時鐘可能超前；結帳時間不會晚於收件時間。
+        let sold_at = sold_at.map_or(now.timestamp(), |time| time.min(now.timestamp()));
         db::query!(
             tx,
             "INSERT INTO pos_transactions
-            (user_id, receipt_id, payment_method, total, paid, change_amount, lines, created_at, updated_at)
-            VALUES ({user_id}, {receipt_id}, {payment_method}, {total}, {paid}, {change}, {lines}, {now}, {now})
+            (user_id, receipt_id, payment_method, total, paid, change_amount, lines, sold_at, created_at, updated_at)
+            VALUES ({user_id}, {receipt_id}, {payment_method}, {total}, {paid}, {change}, {lines}, {sold_at}, {now}, {now})
             ON CONFLICT (receipt_id) DO NOTHING"
         )
         .insert()
@@ -50,9 +55,8 @@ pub async fn store(
 }
 
 pub async fn index(user: &User, filter: &str, search: &str, page: i64) -> laravel::Result<serde_json::Value> {
-    authorize_role(user)?;
     let user_id = user.id;
-    let sees_all = i64::from(user.role == "manager");
+    let sees_all = i64::from(sees_all(user)?);
     let amount = search.parse::<i64>().ok();
     let offset = (page - 1).saturating_mul(PER_PAGE);
     let limit = PER_PAGE;
@@ -73,7 +77,7 @@ pub async fn index(user: &User, filter: &str, search: &str, page: i64) -> larave
 
     let rows = db::query!(
         "SELECT t.id, t.user_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
-            t.change_amount, t.lines, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
+            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
         JOIN users u ON u.id = t.user_id
@@ -85,7 +89,7 @@ pub async fn index(user: &User, filter: &str, search: &str, page: i64) -> larave
             OR ({filter} = 'card_or_mobile' AND t.payment_method IN ('card', 'mobile'))
             OR ({filter} = 'refunded' AND r.transaction_id IS NOT NULL))
           AND ({search} = '' OR instr(t.receipt_id, {search}) = 1 OR t.total = {amount})
-        ORDER BY t.created_at DESC, t.id DESC
+        ORDER BY COALESCE(t.sold_at, t.created_at) DESC, t.id DESC
         LIMIT {limit} OFFSET {offset}"
     )
     .select_as::<PosTransactionRow>()
@@ -157,7 +161,7 @@ async fn verify_manager(account: &str, password: &Password) -> laravel::Result<u
 async fn find(id: i64) -> laravel::Result<PosTransactionRow> {
     db::query!(
         "SELECT t.id, t.user_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
-            t.change_amount, t.lines, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
+            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
         JOIN users u ON u.id = t.user_id
@@ -170,21 +174,19 @@ async fn find(id: i64) -> laravel::Result<PosTransactionRow> {
     .or_abort(404)
 }
 
-/// 收銀員只能看到自己的交易，店長可看全部。
+/// 收銀員只能看到自己的交易，店長與老闆可看全部。
 async fn visible(user: &User, id: i64) -> laravel::Result<PosTransactionRow> {
-    authorize_role(user)?;
+    let sees_all = sees_all(user)?;
     let row = find(id).await?;
-    if user.role != "manager" && row.user_id != user.id {
+    if !sees_all && row.user_id != user.id {
         return Err(laravel::abort(403));
     }
     Ok(row)
 }
 
-fn authorize_role(user: &User) -> laravel::Result<()> {
-    if user.role != "cashier" && user.role != "manager" {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
+/// 依權限表（POS-S026），三種角色都能結帳；收銀員以外可看全部交易。
+fn sees_all(user: &User) -> laravel::Result<bool> {
+    Ok(authorize(user, Permission::Checkout)? != Role::Cashier)
 }
 
 fn validation_error(error: SaleError) -> laravel::Error {
@@ -217,6 +219,7 @@ fn response(row: PosTransactionRow) -> laravel::Result<serde_json::Value> {
         "change": row.change_amount,
         "lines": lines,
         "cashier": { "id": row.user_id, "name": row.cashier_name },
+        "sold_at": row.sold_at,
         "created_at": row.created_at,
         "refund": refund,
     }))

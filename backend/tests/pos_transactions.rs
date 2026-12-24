@@ -285,3 +285,79 @@ async fn refund_attempts_are_rate_limited(app: Application) -> laravel::Result<(
     app.assert_database_count("pos_refunds", 0).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn offline_sales_keep_the_register_time(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let send = async |receipt: &str, sold_at: Value| {
+        let mut body = sale(receipt, "cash", 200);
+        body["sold_at"] = sold_at;
+        app.post("/pos-transactions").acting_as(&cashier).json(body).await
+    };
+    let live = send("live", Value::Null).await;
+    live.assert_ok();
+    assert_eq!(live.json()["sold_at"], live.json()["created_at"]);
+    let late = send("late", json!("2026-12-20T03:04:05.678Z")).await;
+    late.assert_ok();
+    let sold_at = late.json()["sold_at"].as_str().unwrap().to_owned();
+    assert!(sold_at.starts_with("2026-12-20T03:04:05"), "{sold_at}");
+    // 補傳重送只看內容，不因時間不同而衝突或改寫。
+    let replay = send("late", json!("2026-12-21T00:00:00Z")).await;
+    replay.assert_ok();
+    assert_eq!(replay.json(), late.json());
+    // 裝置時鐘超前時，以收件時間為準。
+    let future = send("future", json!("2999-01-01T00:00:00Z")).await;
+    future.assert_ok();
+    assert_eq!(future.json()["sold_at"], future.json()["created_at"]);
+    send("bad", json!("昨天")).await.assert_status(422);
+    let list = app.get("/pos-transactions").acting_as(&cashier).await.json();
+    let order: Vec<_> = list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["receipt_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["future", "live", "late"]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_can_sell_and_see_every_sale(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let owner = user("owner", "owner").await?;
+    let theirs = record(&app, &cashier, sale("a", "cash", 200)).await;
+    record(&app, &owner, sale("b", "cash", 200)).await;
+    let list = app.get("/pos-transactions").acting_as(&owner).await;
+    assert_eq!(list.json()["total"], 2);
+    app.get(format!("/pos-transactions/{theirs}"))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn sales_from_a_tab_showing_another_user_are_refused(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@test", "cashier").await?;
+    let bob = user("bob@test", "cashier").await?;
+    // 畫面上是 Alice，但另一個分頁已改由 Bob 登入。
+    app.post("/pos-transactions")
+        .acting_as(&bob)
+        .header("x-pos-user", alice.id.to_string())
+        .json(sale("tab-1", "cash", 150))
+        .await
+        .assert_status(401);
+    app.assert_database_count("pos_transactions", 0).await;
+    app.post("/pos-transactions")
+        .acting_as(&alice)
+        .header("x-pos-user", alice.id.to_string())
+        .json(sale("tab-1", "cash", 150))
+        .await
+        .assert_ok();
+    // 沒有登入、但畫面仍顯示使用者時同樣視為登入過期。
+    app.get("/pos-permissions")
+        .header("x-pos-user", bob.id.to_string())
+        .await
+        .assert_status(401);
+    Ok(())
+}
