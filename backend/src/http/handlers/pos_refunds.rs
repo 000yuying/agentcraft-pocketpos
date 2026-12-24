@@ -12,6 +12,9 @@ pub struct StoreRefund {
     manager_account: String,
     #[validate(required)]
     manager_password: Password,
+    /// 每次退款操作的識別；重送時沿用。
+    #[validate(max_length(255))]
+    request_key: Option<String>,
 }
 
 pub async fn store(
@@ -20,6 +23,13 @@ pub async fn store(
     Valid(input): Valid<StoreRefund>,
 ) -> laravel::Result<Json<serde_json::Value>> {
     Ok(Json(
-        pos_transactions::refund(&user, id, &input.manager_account, &input.manager_password).await?,
+        pos_transactions::refund(
+            &user,
+            id,
+            &input.manager_account,
+            &input.manager_password,
+            input.request_key.as_deref(),
+        )
+        .await?,
     ))
 }

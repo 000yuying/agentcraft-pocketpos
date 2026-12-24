@@ -11,7 +11,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     let writes = 0;
     const none = {count:0,total:0};
-    const shift = {id:1,opening_cash:3000,opened_at:'2026-12-25T00:00:00Z',sales:{cash:none,card:none,mobile:none},cash_net:0,expected_cash:3000};
+    const shift = {id:1,opening_cash:3000,opened_at:'2026-12-25T00:00:00Z',sales:{cash:none,card:none,mobile:none},cash_refunds:0,cash_net:0,expected_cash:3000};
     await page.route('**/pos-shifts/**', route => { if (route.request().method() !== 'GET') { writes++; return route.abort(); } return route.fulfill({json:{shift}}); });
     await page.route('**/pos-session', route => route.fulfill({json:{user:{id:1,name:'測試收銀員',email:'cashier@example.test',role:'cashier'}}}));
     await page.route('**/api/demo', route => route.fulfill({status:404,body:''}));

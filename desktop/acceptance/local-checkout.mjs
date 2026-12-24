@@ -10,7 +10,7 @@ const browser = await chromium.launch({ headless: true });
 const results = [];
 const baseUrl = localConfig().appOrigin;
 async function openMobileBill(page) { if (page.viewportSize().width < 640) await page.getByRole("button", { name: "查看帳單", exact: true }).click(); }
-async function showHistory(page) { await page.getByRole("button", { name: /交易紀錄/ }).click(); }
+async function showHistory(page) { await page.getByRole("button", { name: /交易紀錄/ }).click(); await page.getByRole("button", { name: /^此裝置/ }).click(); }
 async function showCheckout(page) { await page.getByRole("button", { name: /收銀$/, exact: false }).click(); }
 async function showBackup(page) { await page.getByRole("button", { name: /備份還原/ }).click(); }
 if (!process.env.POS_TEST_ACCOUNT || !process.env.POS_TEST_PASSWORD) {
