@@ -39,7 +39,7 @@
 
 | 項目 | 結果 |
 | --- | --- |
-| 後端 `cargo test` | 123 項通過，含新增 2 項 |
+| 後端 `cargo test` | 124 項通過，含新增 2 項 |
 | `cargo clippy -D warnings`、`cargo fmt --check` | 通過 |
 | 前端型別、單元測試、正式建置 | 84 項通過，含新增 9 項 |
 | `desktop/acceptance/offline-upload.mjs`（真實後端） | 電腦淺色、手機深色通過 |
