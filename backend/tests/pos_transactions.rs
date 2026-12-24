@@ -400,3 +400,64 @@ async fn sales_are_counted_in_the_open_shift_once(app: Application) -> laravel::
     app.assert_database_count("shift_transactions", 1).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn cash_refunds_reduce_the_requesters_open_shift(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let manager = user("manager", "manager").await?;
+    let current = async |user: &User| app.get("/pos-shifts/current").acting_as(user).await.json()["shift"].clone();
+    let refund = async |user: &User, id: i64| {
+        let response = app
+            .post(format!("/pos-transactions/{id}/refund"))
+            .acting_as(user)
+            .json(approval("manager", PASSWORD))
+            .await;
+        response.assert_ok();
+        response.json()["refund"].clone()
+    };
+    let before = record(&app, &cashier, sale("before", "cash", 200)).await;
+    let opened = app
+        .post("/pos-shifts")
+        .acting_as(&cashier)
+        .json(json!({"request_key": "s-1", "opening_cash": 1000}))
+        .await;
+    let shift = opened.json()["id"].as_i64().unwrap();
+    let mut body = sale("cash", "cash", 200);
+    body["shift_id"] = json!(shift);
+    let cash = record(&app, &cashier, body).await;
+    let card = record(&app, &cashier, sale("card", "card", 150)).await;
+
+    // 開班前賣出的交易，現金一樣從目前的錢櫃退還。
+    assert_eq!(refund(&cashier, before).await["shift_id"], shift);
+    assert_eq!(refund(&cashier, before).await["shift_id"], shift);
+    refund(&cashier, card).await;
+    let summary = current(&cashier).await;
+    assert_eq!(summary["cash_refunds"], 150);
+    assert_eq!(summary["cash_net"], 0);
+    assert_eq!(summary["expected_cash"], 1000);
+    assert_eq!(summary["sales"]["cash"]["total"], 150);
+
+    // 店長沒有開班時代為退款，不動用收銀員的班次。
+    assert_eq!(refund(&manager, cash).await["shift_id"], Value::Null);
+    assert_eq!(current(&cashier).await, summary);
+    app.assert_database_count("shift_transactions", 2).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn deactivated_managers_cannot_approve_refunds(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let manager = user("manager", "manager").await?;
+    let id = record(&app, &cashier, sale("r-1", "cash", 200)).await;
+    let (now, manager_id) = (laravel::now(), manager.id);
+    laravel::db::query!("UPDATE users SET deactivated_at = {now} WHERE id = {manager_id}")
+        .update()
+        .await?;
+    app.post(format!("/pos-transactions/{id}/refund"))
+        .acting_as(&cashier)
+        .json(approval("manager", PASSWORD))
+        .await
+        .assert_status(422);
+    app.assert_database_count("pos_refunds", 0).await;
+    Ok(())
+}

@@ -39,7 +39,7 @@ pub async fn store(
         // 重送時班次可能已日結，只在第一次寫入時檢查並入帳。
         if let (None, Some(shift_id)) = (existing, shift_id) {
             let cash = if payment_method == "cash" { total } else { 0 };
-            shifts::record_sale(user, shift_id, receipt_id, cash).await?;
+            shifts::record_cash(user, shift_id, &format!("sale:{receipt_id}"), cash).await?;
         }
         db::query!(
             tx,
@@ -92,7 +92,7 @@ pub async fn index(user: &User, filter: &str, search: &str, page: i64) -> larave
 
     let rows = db::query!(
         "SELECT t.id, t.user_id, t.shift_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
-            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
+            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.shift_id AS refund_shift_id, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
         JOIN users u ON u.id = t.user_id
@@ -129,16 +129,26 @@ pub async fn refund(
     let approver = verify_manager(manager_account, manager_password).await?;
     let requested_by = user.id;
     db::transaction(async |tx| {
-        let now = laravel::now();
         // 第一個敘述即寫入以取得 SQLite 寫入鎖；金額直接取自原交易。
-        db::query!(
-            tx,
-            "INSERT INTO pos_refunds (transaction_id, requested_by, approved_by, amount, refunded_at)
-            SELECT id, {requested_by}, {approver}, total, {now} FROM pos_transactions WHERE id = {id}
-            ON CONFLICT (transaction_id) DO NOTHING"
-        )
-        .insert()
-        .await?;
+        db::query!(tx, "UPDATE pos_transactions SET id = id WHERE id = {id}")
+            .update()
+            .await?;
+        let sale = find(id).await?;
+        if sale.refunded_at.is_none() {
+            let shift_id = shifts::open_id(requested_by).await?;
+            let (now, amount) = (laravel::now(), sale.total);
+            db::query!(
+                tx,
+                "INSERT INTO pos_refunds (transaction_id, requested_by, approved_by, shift_id, amount, refunded_at)
+                VALUES ({id}, {requested_by}, {approver}, {shift_id}, {amount}, {now})"
+            )
+            .insert()
+            .await?;
+            // 現金從目前的錢櫃退還，因此計入退款當下的班次。
+            if let (Some(shift_id), "cash") = (shift_id, sale.payment_method.as_str()) {
+                shifts::record_cash(user, shift_id, &format!("refund:{}", sale.receipt_id), -amount).await?;
+            }
+        }
         let saved = find(id).await?;
         // 同一位店長重送回原紀錄；其他人核准過則回 409。
         if saved.approved_by != Some(approver) {
@@ -152,7 +162,7 @@ pub async fn refund(
 async fn verify_manager(account: &str, password: &Password) -> laravel::Result<u64> {
     let manager = User::query()
         .filter(User::email.eq(account))
-        .filter(User::role.eq("manager"))
+        .filter(User::role.eq("manager") & User::deactivated_at.is_null())
         .first()
         .await?;
     let verified = match &manager {
@@ -176,7 +186,7 @@ async fn verify_manager(account: &str, password: &Password) -> laravel::Result<u
 async fn find(id: i64) -> laravel::Result<PosTransactionRow> {
     db::query!(
         "SELECT t.id, t.user_id, t.shift_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
-            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
+            t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.shift_id AS refund_shift_id, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
         JOIN users u ON u.id = t.user_id
@@ -223,6 +233,7 @@ fn response(row: PosTransactionRow) -> laravel::Result<serde_json::Value> {
             "amount": row.refund_amount,
             "approved_by": { "id": row.approved_by, "name": row.approver_name },
             "refunded_at": refunded_at,
+            "shift_id": row.refund_shift_id,
         })
     });
     Ok(serde_json::json!({
