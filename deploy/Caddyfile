@@ -7,7 +7,7 @@
 	}
 }
 :8080 {
-	@backend path /api /api/* /pos-session /pos-session/* /pos-manager /pos-manager/* /pos-protected /pos-protected/* /pos-transactions /pos-transactions/* /up
+	@backend path /api /api/* /pos-session /pos-session/* /pos-manager /pos-manager/* /pos-protected /pos-protected/* /pos-transactions /pos-transactions/* /pos-shifts /pos-shifts/* /up
 	handle @backend {
 		reverse_proxy app:8080 {
 			# 公開入口固定走 HTTPS Tunnel，保留原始 Host；不信任用戶提供的協定標頭。

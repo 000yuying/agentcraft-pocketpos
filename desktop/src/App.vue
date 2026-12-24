@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { roleLabels, sessionRequest, type Cashier } from "./session";
+import { roleLabels, SessionError, sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
@@ -117,6 +117,7 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import { readBackup, writeBackup } from "./backups";
 import { readReceipts, readUploads, restoreReceipts, saveReceipt, saveUpload } from "./receipts";
+import type { CurrentShift, ShiftResult } from "./shifts";
 import { newUpload, uploadLabel, uploadPending, uploadSummary, type Upload, type UploadStop } from "./uploads";
 const billOpen = ref(false), billPanel = ref<HTMLElement | null>(null), billTrigger = ref<HTMLButtonElement | null>(null);
 const mobile = ref(matchMedia("(max-width:639px)").matches);
@@ -280,6 +281,25 @@ async function upload() {
 watch([ready, online], () => { if (!online.value) uploadedCount.value = 0; void upload(); });
 const uploadTimer = setInterval(() => { if (uploadState.value.pending && uploadStop.value !== "login") void upload(); }, 30000);
 onUnmounted(() => clearInterval(uploadTimer));
+/** undefined 是尚未讀到，null 是確定沒有開班。 */
+const shift = ref<CurrentShift | null>(), shiftError = ref(""), shiftResult = ref<ShiftResult | null>(null);
+let shiftLoading: Promise<void> | null = null;
+function loadShift(): Promise<void> {
+  const account = user.value?.email;
+  if (!account || !online.value) return Promise.resolve();
+  shiftLoading ??= (async () => {
+    try {
+      const body = await sessionRequest("/pos-shifts/current");
+      if (user.value?.email === account) { shift.value = body.shift; shiftError.value = ""; }
+    } catch (cause) {
+      if (user.value?.email === account) shiftError.value = cause instanceof SessionError && cause.status === 403 ? "這個帳號不能開班與日結，請使用收銀員或店長帳號。" : cause instanceof Error ? cause.message : "讀取班次失敗。";
+    } finally { shiftLoading = null; }
+  })();
+  return shiftLoading;
+}
+watch([ready, online], () => { if (!ready.value) { shift.value = undefined; shiftError.value = ""; shiftResult.value = null; } else void loadShift(); });
+watch(page, () => { if (page.value === "close") void loadShift(); });
+watch(uploading, () => { if (!uploading.value && page.value === "close") void loadShift(); });
 async function checkout() {
   if (!user.value || busy.value || !ready.value || paymentMethod.value !== "cash") return;
   busy.value = true;
@@ -293,7 +313,9 @@ async function checkout() {
       crypto.randomUUID(),
       new Date().toISOString()
     );
-    const waiting = newUpload(receipt, user.value);
+    // 剛登入、班次還在讀取時稍候，避免漏記；逾時就先收錢，不擋結帳。
+    if (shift.value === undefined && shiftLoading) await Promise.race([shiftLoading, new Promise((done) => setTimeout(done, 2000))]);
+    const waiting = newUpload(receipt, user.value, shift.value?.id);
     await saveReceipt(receipt, waiting);
     receipts.value.unshift(receipt);
     uploads.value.push(waiting);
@@ -397,6 +419,7 @@ onMounted(async () => {
       <p v-if="heldReady && heldOrders.length" class="held-notice" role="status">{{ pendingHeldNotice(heldOrders.length) }} <button :disabled="busy" @click="showHeld">去結帳或取消</button></p>
       <p v-if="!heldReady && heldLoading" class="held-loading" role="status">正在讀取掛單…</p>
       <p v-else-if="!heldReady && heldLoadError" class="error" role="alert">{{ heldLoadError }} <button :disabled="busy" @click="loadHeld">重試讀取掛單</button></p>
+      <p v-if="page === 'checkout' && shift === null" class="held-notice shift-notice" role="status">尚未開班，現在結帳不會計入日結。 <button @click="page = 'close'">去開班</button></p>
       <template v-if="page === 'checkout'">
         <div class="categories" aria-label="商品分類"><button v-for="item in categories" :key="item" :aria-pressed="category === item" @click="category = item">{{ item }} <span>{{ item === "全部" ? products.length : products.filter(p => p.category === item).length }}</span></button></div>
         <div class="catalog-scroll"><section class="products" aria-label="商品">
@@ -406,7 +429,7 @@ onMounted(async () => {
         </section>
         <UiState v-if="!filteredProducts.length" kind="empty" title="找不到商品" description="請換個關鍵字，或查看全部分類。" action="查看全部商品" @action="showAllProducts" /></div>
       </template>
-      <ShiftClose v-else-if="page === 'close'" />
+      <ShiftClose v-else-if="page === 'close'" v-model:result="shiftResult" :shift="shift" :error="shiftError" :online="online" :pending="uploadState.pending" :rejected="uploadState.rejected" :held="heldOrders.length" :uploading="uploading" @refresh="loadShift" @opened="shift = $event" @upload="upload" @held="showHeld" @checkout="page = 'checkout'" />
       <section v-else-if="page === 'history'" class="panel">
         <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
         <div v-if="uploadState.pending || uploadState.rejected || uploadState.others" class="upload-status" role="status">

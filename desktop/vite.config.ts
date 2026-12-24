@@ -22,6 +22,7 @@ export default defineConfig(() => ({
       "/pos-manager": backendOrigin,
       "/pos-protected": backendOrigin,
       "/pos-transactions": backendOrigin,
+      "/pos-shifts": backendOrigin,
     },
     strictPort: true,
     host: host || false,
