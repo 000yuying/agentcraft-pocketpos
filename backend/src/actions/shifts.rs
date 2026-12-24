@@ -5,6 +5,13 @@ use laravel::validation::InvalidInput;
 use crate::models::{Shift, ShiftClose, ShiftTransaction, User};
 use crate::shift_close::{DenominationCount, Reconciliation, ReconciliationError, can_access_shift};
 
+#[derive(db::FromRow)]
+struct SalesTotal {
+    payment_method: String,
+    count: i64,
+    total: i64,
+}
+
 pub async fn store(user: &User, request_key: &str, opening_cash: i64) -> laravel::Result<Shift> {
     authorize_role(user)?;
     let user_id = user.id;
@@ -31,6 +38,64 @@ pub async fn store(user: &User, request_key: &str, opening_cash: i64) -> laravel
         Ok(shift)
     })
     .await
+}
+
+/// 本人目前未日結的班次與累計；沒有開班時為 `None`。應有現金以後端紀錄計算。
+pub async fn current(user: &User) -> laravel::Result<Option<serde_json::Value>> {
+    authorize_role(user)?;
+    let user_id = user.id;
+    let shift =
+        db::query!("SELECT * FROM shifts WHERE user_id = {user_id} AND closed_at IS NULL ORDER BY id DESC LIMIT 1")
+            .select_one_as::<Shift>()
+            .await?;
+    let Some(shift) = shift else { return Ok(None) };
+    let id = shift.id;
+    let sales = db::query!(
+        "SELECT payment_method, COUNT(*) AS count, SUM(total) AS total
+        FROM pos_transactions WHERE shift_id = {id} GROUP BY payment_method"
+    )
+    .select_as::<SalesTotal>()
+    .await?;
+    let cash_net = db::query!("SELECT COALESCE(SUM(cash_amount), 0) FROM shift_transactions WHERE shift_id = {id}")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    let by_method = |method: &str| {
+        let row = sales.iter().find(|row| row.payment_method == method);
+        serde_json::json!({"count": row.map_or(0, |row| row.count), "total": row.map_or(0, |row| row.total)})
+    };
+    Ok(Some(serde_json::json!({
+        "id": id,
+        "opening_cash": shift.opening_cash,
+        "opened_at": shift.created_at,
+        "sales": {
+            "cash": by_method("cash"),
+            "card": by_method("card"),
+            "mobile": by_method("mobile"),
+        },
+        "cash_net": cash_net,
+        "expected_cash": shift.opening_cash.checked_add(cash_net).or_abort(409)?,
+    })))
+}
+
+/// 在交易寫入的同一個資料庫交易內計入班次；班次不是本人的或已日結時整筆不寫入。
+pub async fn record_sale(user: &User, id: i64, receipt_id: &str, cash_amount: i64) -> laravel::Result<()> {
+    let shift = lock(user, id).await?;
+    if shift.user_id != user.id {
+        return Err(laravel::abort(403));
+    }
+    ensure_open(&shift)?;
+    if cash_amount == 0 {
+        return Ok(());
+    }
+    let (now, request_key) = (laravel::now(), format!("sale:{receipt_id}"));
+    db::query!(
+        "INSERT INTO shift_transactions (shift_id, request_key, cash_amount, created_at, updated_at)
+        VALUES ({id}, {request_key}, {cash_amount}, {now}, {now})"
+    )
+    .insert()
+    .await?;
+    Ok(())
 }
 
 pub async fn show(user: &User, id: i64) -> laravel::Result<Shift> {

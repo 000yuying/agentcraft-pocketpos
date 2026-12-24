@@ -1361,6 +1361,70 @@
         }
       }
     },
+    "/pos-shifts/current": {
+      "get": {
+        "operationId": "showCurrentShift",
+        "summary": "查看本人目前班次",
+        "description": "回傳本人尚未日結的最新班次與累計；沒有開班時 shift 為 null。",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptJson"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "目前班次。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "shift"
+                  ],
+                  "properties": {
+                    "shift": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/CurrentShift"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或 Session 已失效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "已登入但無權限操作此班次或角色不支援。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pos-shifts/{shift}": {
       "get": {
         "operationId": "showShift",
@@ -2368,7 +2432,7 @@
       "post": {
         "operationId": "storeTransaction",
         "summary": "記錄一筆交易",
-        "description": "總額與找零由後端依明細計算。相同收銀員以相同 receipt_id 與內容重送回原紀錄；內容或收銀員不同回 409。`sold_at` 是收銀台結帳時間，`created_at` 是後端收件時間；重送時不比對時間。商品名稱與單價採客戶端提供值（後端尚無商品主檔）。",
+        "description": "總額與找零由後端依明細計算。相同收銀員以相同 receipt_id 與內容重送回原紀錄；內容或收銀員不同回 409。`sold_at` 是收銀台結帳時間，`created_at` 是後端收件時間；重送時不比對時間。商品名稱與單價採客戶端提供值（後端尚無商品主檔）。帶 shift_id 時，交易與班次現金在同一個資料庫交易寫入；班次不是本人的回 403，已日結回 409。",
         "security": [
           {
             "SessionCookie": []
@@ -4469,6 +4533,14 @@
             ],
             "format": "date-time",
             "description": "收銀台結帳時間，供斷線補傳；省略時採收件時間，晚於收件時間時以收件時間為準。"
+          },
+          "shift_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "結帳當時本人的班次；省略則不計入任何日結。現金交易會同時計入班次的應有現金。"
           }
         }
       },
@@ -4533,6 +4605,7 @@
         "required": [
           "id",
           "receipt_id",
+          "shift_id",
           "payment_method",
           "total",
           "paid",
@@ -4620,6 +4693,14 @@
                 "type": "null"
               }
             ]
+          },
+          "shift_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "所屬班次；未開班的交易為 null。"
           }
         }
       },
@@ -5019,6 +5100,101 @@
             ],
             "format": "date-time",
             "description": "停用時間；在職為 null。"
+          }
+        }
+      },
+      "CurrentShift": {
+        "type": "object",
+        "required": [
+          "id",
+          "opening_cash",
+          "opened_at",
+          "sales",
+          "cash_net",
+          "expected_cash"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "opening_cash": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sales": {
+            "type": "object",
+            "description": "本班交易依付款方式累計。",
+            "required": [
+              "cash",
+              "card",
+              "mobile"
+            ],
+            "properties": {
+              "cash": {
+                "type": "object",
+                "required": [
+                  "count",
+                  "total"
+                ],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "card": {
+                "type": "object",
+                "required": [
+                  "count",
+                  "total"
+                ],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "mobile": {
+                "type": "object",
+                "required": [
+                  "count",
+                  "total"
+                ],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "cash_net": {
+            "type": "integer",
+            "description": "本班現金異動淨額。"
+          },
+          "expected_cash": {
+            "type": "integer",
+            "description": "應有現金＝開班零用金＋現金異動淨額。"
           }
         }
       }

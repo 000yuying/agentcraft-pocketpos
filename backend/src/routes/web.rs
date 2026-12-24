@@ -26,6 +26,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/pos-staff/{user}/deactivation", pos_staff_deactivations::destroy);
 
     route.post("/pos-shifts", shifts::store);
+    route.get("/pos-shifts/current", shifts::current);
     route.get("/pos-shifts/{shift}", shifts::show);
     route.post("/pos-shifts/{shift}/transactions", shift_transactions::store);
     route.put(
