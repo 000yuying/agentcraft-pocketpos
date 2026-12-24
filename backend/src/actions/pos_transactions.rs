@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 
+use crate::actions::shifts;
 use crate::models::{PosTransactionRow, User};
 use crate::permissions::{Permission, Role, authorize};
 use crate::pos_sale::{self, SaleError, SaleLine};
@@ -17,6 +18,7 @@ pub async fn store(
     paid: i64,
     lines: Vec<SaleLine>,
     sold_at: Option<Timestamp>,
+    shift_id: Option<i64>,
 ) -> laravel::Result<serde_json::Value> {
     authorize(user, Permission::Checkout)?;
     let totals = pos_sale::calculate(payment_method, paid, &lines).map_err(validation_error)?;
@@ -27,11 +29,23 @@ pub async fn store(
         let now = laravel::now();
         // 裝置時鐘可能超前；結帳時間不會晚於收件時間。
         let sold_at = sold_at.map_or(now.timestamp(), |time| time.min(now.timestamp()));
+        // 第一個敘述即寫入以取得 SQLite 寫入鎖，避免兩個相同請求都判斷為第一次。
+        db::query!(tx, "UPDATE pos_transactions SET id = id WHERE receipt_id = {receipt_id}")
+            .update()
+            .await?;
+        let existing = db::query!(tx, "SELECT id FROM pos_transactions WHERE receipt_id = {receipt_id}")
+            .scalar::<i64>()
+            .await?;
+        // 重送時班次可能已日結，只在第一次寫入時檢查並入帳。
+        if let (None, Some(shift_id)) = (existing, shift_id) {
+            let cash = if payment_method == "cash" { total } else { 0 };
+            shifts::record_sale(user, shift_id, receipt_id, cash).await?;
+        }
         db::query!(
             tx,
             "INSERT INTO pos_transactions
-            (user_id, receipt_id, payment_method, total, paid, change_amount, lines, sold_at, created_at, updated_at)
-            VALUES ({user_id}, {receipt_id}, {payment_method}, {total}, {paid}, {change}, {lines}, {sold_at}, {now}, {now})
+            (user_id, shift_id, receipt_id, payment_method, total, paid, change_amount, lines, sold_at, created_at, updated_at)
+            VALUES ({user_id}, {shift_id}, {receipt_id}, {payment_method}, {total}, {paid}, {change}, {lines}, {sold_at}, {now}, {now})
             ON CONFLICT (receipt_id) DO NOTHING"
         )
         .insert()
@@ -43,6 +57,7 @@ pub async fn store(
         let saved = find(id).await?;
         // 相同內容視為重送；同一交易編號但內容或收銀員不同則拒絕，不覆寫原紀錄。
         if saved.user_id != user_id
+            || saved.shift_id != shift_id
             || saved.payment_method != payment_method
             || saved.paid != paid
             || saved.lines != lines
@@ -76,7 +91,7 @@ pub async fn index(user: &User, filter: &str, search: &str, page: i64) -> larave
     .unwrap_or(0);
 
     let rows = db::query!(
-        "SELECT t.id, t.user_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
+        "SELECT t.id, t.user_id, t.shift_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
             t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
@@ -160,7 +175,7 @@ async fn verify_manager(account: &str, password: &Password) -> laravel::Result<u
 
 async fn find(id: i64) -> laravel::Result<PosTransactionRow> {
     db::query!(
-        "SELECT t.id, t.user_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
+        "SELECT t.id, t.user_id, t.shift_id, u.name AS cashier_name, t.receipt_id, t.payment_method, t.total, t.paid,
             t.change_amount, t.lines, COALESCE(t.sold_at, t.created_at) AS sold_at, t.created_at, r.amount AS refund_amount, r.refunded_at, r.approved_by,
             a.name AS approver_name
         FROM pos_transactions t
@@ -213,6 +228,7 @@ fn response(row: PosTransactionRow) -> laravel::Result<serde_json::Value> {
     Ok(serde_json::json!({
         "id": row.id,
         "receipt_id": row.receipt_id,
+        "shift_id": row.shift_id,
         "payment_method": row.payment_method,
         "total": row.total,
         "paid": row.paid,

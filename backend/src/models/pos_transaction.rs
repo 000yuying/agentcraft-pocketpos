@@ -5,6 +5,7 @@ use laravel::{db, time::Timestamp};
 pub struct PosTransactionRow {
     pub id: i64,
     pub user_id: u64,
+    pub shift_id: Option<i64>,
     pub cashier_name: String,
     pub receipt_id: String,
     pub payment_method: String,
