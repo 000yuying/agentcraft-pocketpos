@@ -335,3 +335,29 @@ async fn owner_can_sell_and_see_every_sale(app: Application) -> laravel::Result<
         .assert_ok();
     Ok(())
 }
+
+#[laravel::test]
+async fn sales_from_a_tab_showing_another_user_are_refused(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@test", "cashier").await?;
+    let bob = user("bob@test", "cashier").await?;
+    // 畫面上是 Alice，但另一個分頁已改由 Bob 登入。
+    app.post("/pos-transactions")
+        .acting_as(&bob)
+        .header("x-pos-user", alice.id.to_string())
+        .json(sale("tab-1", "cash", 150))
+        .await
+        .assert_status(401);
+    app.assert_database_count("pos_transactions", 0).await;
+    app.post("/pos-transactions")
+        .acting_as(&alice)
+        .header("x-pos-user", alice.id.to_string())
+        .json(sale("tab-1", "cash", 150))
+        .await
+        .assert_ok();
+    // 沒有登入、但畫面仍顯示使用者時同樣視為登入過期。
+    app.get("/pos-permissions")
+        .header("x-pos-user", bob.id.to_string())
+        .await
+        .assert_status(401);
+    Ok(())
+}

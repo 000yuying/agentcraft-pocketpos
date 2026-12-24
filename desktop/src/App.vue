@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { roleLabels, sessionRequest, type Cashier } from "./session";
+import { roleLabels, expectUser, sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
@@ -14,6 +14,8 @@ import { checkSession } from "./sessionCheck";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
 const demo = ref<Demo | null>(null);
+// 立即生效，登入後的第一個請求就會帶上使用者。
+watch(user, () => expectUser(user.value?.id ?? null), { flush: "sync" });
 const previousSession = ref(false);
 try { previousSession.value = sessionStorage.getItem("pocketpos-pending-session") === "true"; } catch {}
 function rememberSession(value: boolean) {
@@ -244,8 +246,8 @@ const uploads = ref<Upload[]>([]), uploading = ref(false), uploadStop = ref<Uplo
 const uploadState = computed(() => uploadSummary(uploads.value, user.value?.email ?? ""));
 const uploadOf = (id: string) => uploadLabel(uploads.value.find((row) => row.receiptId === id));
 const uploadNote = computed(() => {
-  const { pending } = uploadState.value;
-  if (!pending) return "交易會自動上傳";
+  const { pending, rejected } = uploadState.value;
+  if (!pending) return rejected ? `${rejected} 筆無法上傳，請到交易紀錄查看` : "交易會自動上傳";
   if (uploadStop.value === "login") return `${pending} 筆待上傳，請重新登入`;
   return uploading.value ? `正在上傳 ${pending} 筆交易…` : `${pending} 筆待上傳`;
 });
@@ -264,6 +266,12 @@ async function upload() {
       if (!active()) return;
       uploads.value = rows;
       if (!uploadState.value.pending) { uploadStop.value = null; continue; }
+      // 其他分頁存下的交易不在這個分頁的清單裡，重新讀取才補傳得到。
+      if (rows.some((row) => row.state === "pending" && !receipts.value.some((receipt) => receipt.id === row.receiptId))) {
+        const saved = await readReceipts();
+        if (!active()) return;
+        receipts.value = saved;
+      }
       uploadStop.value = await uploadPending({
         account, active, receipts: receipts.value, uploads: rows,
         send: (body) => sessionRequest("/pos-transactions", "POST", body),
