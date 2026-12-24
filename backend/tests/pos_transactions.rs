@@ -400,3 +400,63 @@ async fn sales_are_counted_in_the_open_shift_once(app: Application) -> laravel::
     app.assert_database_count("shift_transactions", 1).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn sales_from_a_tab_showing_another_user_are_refused(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@test", "cashier").await?;
+    let bob = user("bob@test", "cashier").await?;
+    // 畫面上是 Alice，但另一個分頁已改由 Bob 登入。
+    app.post("/pos-transactions")
+        .acting_as(&bob)
+        .header("x-pos-user", alice.id.to_string())
+        .json(sale("tab-1", "cash", 150))
+        .await
+        .assert_status(401);
+    app.assert_database_count("pos_transactions", 0).await;
+    app.post("/pos-transactions")
+        .acting_as(&alice)
+        .header("x-pos-user", alice.id.to_string())
+        .json(sale("tab-1", "cash", 150))
+        .await
+        .assert_ok();
+    // 沒有登入、但畫面仍顯示使用者時同樣視為登入過期。
+    app.get("/pos-permissions")
+        .header("x-pos-user", bob.id.to_string())
+        .await
+        .assert_status(401);
+    Ok(())
+}
+
+#[laravel::test]
+async fn cash_recorded_by_sales_cannot_be_edited(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let opened = app
+        .post("/pos-shifts")
+        .acting_as(&cashier)
+        .json(json!({"request_key": "s-1", "opening_cash": 1000}))
+        .await;
+    let shift = opened.json()["id"].as_i64().unwrap();
+    let mut body = sale("a", "cash", 200);
+    body["shift_id"] = json!(shift);
+    record(&app, &cashier, body).await;
+    let row = laravel::db::query!("SELECT id FROM shift_transactions WHERE shift_id = {shift}")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    // 收銀員不能把交易的現金改少，也不能預先佔用交易與退款的編號。
+    app.put(format!("/pos-shifts/{shift}/transactions/{row}"))
+        .acting_as(&cashier)
+        .json(json!({"cash_amount": 0}))
+        .await
+        .assert_status(409);
+    for key in ["sale:b", "refund:a"] {
+        app.post(format!("/pos-shifts/{shift}/transactions"))
+            .acting_as(&cashier)
+            .json(json!({"request_key": key, "cash_amount": -150}))
+            .await
+            .assert_status(422);
+    }
+    let summary = app.get("/pos-shifts/current").acting_as(&cashier).await;
+    assert_eq!(summary.json()["shift"]["expected_cash"], 1150);
+    Ok(())
+}

@@ -83,19 +83,26 @@ try {
     await region.getByRole('button', { name: '找錯錢' }).click(); await shot('shift-count');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 
-    // 關班回應遺失：重按沿用已完成的日結，不會重複或出錯。
-    let lose = true;
-    await page.route('**/pos-shifts/*/close', async route => { if (!lose) return route.continue(); lose = false; await route.fetch(); return route.abort('connectionreset'); });
+    // 日結回應遺失且暫時查不到結果：先不收款；恢復後自動顯示日結結果，不必重按。
+    let lose = true, blocked = true;
+    await page.route('**/pos-shifts/current', async route => lose || !blocked ? route.continue() : route.abort('connectionreset'));
+    await page.route('**/pos-shifts/*/close', async route => { if (!lose) return route.continue(); await route.fetch(); lose = false; return route.abort('connectionreset'); });
     await region.getByRole('button', { name: '確認日結' }).click();
     await region.getByText('連不上伺服器').waitFor();
-    await region.getByRole('button', { name: '確認日結' }).click();
+    await nav('收銀'); await page.getByRole('button', { name: /^紅茶/ }).click();
+    if (mobile) await page.getByRole('button', { name: '查看帳單', exact: true }).click();
+    await page.getByLabel('現金實收').fill('100'); await page.getByRole('button', { name: /^收款/ }).click();
+    await page.getByText('正在確認日結是否完成，確認後才能收款。').waitFor();
+    await page.getByRole('button', { name: '減少紅茶', exact: true }).click();
+    if (mobile) await page.getByRole('button', { name: '關閉帳單' }).click();
+    blocked = false; await nav('日結');
     await region.getByRole('heading', { name: '已日結' }).waitFor(); await shot('shift-closed');
     assert.equal(await row('應有現金'), '$1,070'); assert.equal(await row('差額原因'), '找錯錢');
     const state = await page.evaluate(async () => (await fetch('/pos-shifts/current', { headers: { Accept: 'application/json' } })).json());
     assert.equal(state.shift, null);
     await region.getByRole('button', { name: '開新的班次' }).click(); await region.getByRole('heading', { name: '開班' }).waitFor();
     assert.deepEqual(errors, []);
-    console.log(`PASS ${viewport.width}px ${theme}：開班、計入班次、斷線與掛單阻擋、差額原因、日結重送`);
+    console.log(`PASS ${viewport.width}px ${theme}：開班、計入班次、斷線與掛單阻擋、差額原因、日結回應遺失`);
     await context.close();
   }
 } finally { await browser.close(); }

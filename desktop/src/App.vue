@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Archive, ClipboardCheck, Banknote, Check, CreditCard, Delete, LayoutGrid, LogOut, Minus, Moon, Plus, ReceiptText, Search, Smartphone, Sun, Wifi, WifiOff, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { roleLabels, SessionError, sessionRequest, type Cashier } from "./session";
+import { roleLabels, expectUser, SessionError, sessionRequest, type Cashier } from "./session";
 import ListSkeleton from "./components/ListSkeleton.vue";
 import UiState from "./components/ui/UiState.vue";
 import UiDialog from "./components/ui/UiDialog.vue";
@@ -14,6 +14,8 @@ import { checkSession } from "./sessionCheck";
 const user = ref<Cashier | null>(null), checking = ref(true), loginBusy = ref(false);
 import { loadDemo, type Demo } from "./demo";
 const demo = ref<Demo | null>(null);
+// 立即生效，登入後的第一個請求就會帶上使用者。
+watch(user, () => expectUser(user.value?.id ?? null), { flush: "sync" });
 const previousSession = ref(false);
 try { previousSession.value = sessionStorage.getItem("pocketpos-pending-session") === "true"; } catch {}
 function rememberSession(value: boolean) {
@@ -245,8 +247,8 @@ const uploads = ref<Upload[]>([]), uploading = ref(false), uploadStop = ref<Uplo
 const uploadState = computed(() => uploadSummary(uploads.value, user.value?.email ?? ""));
 const uploadOf = (id: string) => uploadLabel(uploads.value.find((row) => row.receiptId === id));
 const uploadNote = computed(() => {
-  const { pending } = uploadState.value;
-  if (!pending) return "交易會自動上傳";
+  const { pending, rejected } = uploadState.value;
+  if (!pending) return rejected ? `${rejected} 筆無法上傳，請到交易紀錄查看` : "交易會自動上傳";
   if (uploadStop.value === "login") return `${pending} 筆待上傳，請重新登入`;
   return uploading.value ? `正在上傳 ${pending} 筆交易…` : `${pending} 筆待上傳`;
 });
@@ -265,6 +267,12 @@ async function upload() {
       if (!active()) return;
       uploads.value = rows;
       if (!uploadState.value.pending) { uploadStop.value = null; continue; }
+      // 其他分頁存下的交易不在這個分頁的清單裡，重新讀取才補傳得到。
+      if (rows.some((row) => row.state === "pending" && !receipts.value.some((receipt) => receipt.id === row.receiptId))) {
+        const saved = await readReceipts();
+        if (!active()) return;
+        receipts.value = saved;
+      }
       uploadStop.value = await uploadPending({
         account, active, receipts: receipts.value, uploads: rows,
         send: (body) => sessionRequest("/pos-transactions", "POST", body),
@@ -272,6 +280,8 @@ async function upload() {
           await saveUpload(row);
           if (active()) uploads.value = uploads.value.map((item) => (item.receiptId === row.receiptId ? row : item));
           if (row.state === "uploaded") uploadedCount.value++;
+          // 被拒絕通常是班次已在別處日結，重新讀取才不會讓後面的交易也被拒絕。
+          if (row.state === "rejected") void loadShift();
         },
       });
     } while (uploadAgain && active());
@@ -283,13 +293,19 @@ const uploadTimer = setInterval(() => { if (uploadState.value.pending && uploadS
 onUnmounted(() => clearInterval(uploadTimer));
 /** undefined 是尚未讀到，null 是確定沒有開班。 */
 const shift = ref<CurrentShift | null>(), shiftError = ref(""), shiftResult = ref<ShiftResult | null>(null);
-/** 開班或日結送出期間暫停收款，避免交易記到錯的班次。 */
+/** 開班或日結送出期間暫停收款與登出，避免交易記到錯的班次、結果落到下一位使用者。 */
 const shiftBusy = ref(false);
 const lockShift = (busy: boolean) => { shiftBusy.value = busy; };
+/** 日結已送出但沒收到結果的班次；確認前不收款，避免交易記到已日結的班次而被拒絕。 */
+const closingId = ref<number | null>(null);
+/** 沒有權限或登入過期時，重試也不會成功。 */
+const shiftDenied = ref(false);
+const confirmClose = (id: number) => { closingId.value = id; void loadShift(); };
 // 開班或日結後，較早送出的查詢結果已過時，不採用。
 let shiftVersion = 0;
 function saveShift(next: CurrentShift | null, result: ShiftResult | null) {
   shiftVersion++;
+  closingId.value = null;
   if (user.value) { shift.value = next; shiftResult.value = result; shiftError.value = ""; }
 }
 let shiftLoading: Promise<void> | null = null, shiftAgain = false;
@@ -309,17 +325,31 @@ async function fetchShift() {
   const current = () => user.value?.email === account && version === shiftVersion;
   try {
     const body = await sessionRequest("/pos-shifts/current");
-    if (current()) { shift.value = body.shift; shiftError.value = ""; }
+    const closing = closingId.value;
+    if (closing && body.shift?.id !== closing) {
+      const result = await sessionRequest(`/pos-shifts/${closing}/close`);
+      await sessionRequest(`/pos-shifts/${closing}/end`, "POST");
+      if (current()) { shiftDenied.value = false; saveShift(body.shift, result); }
+      return;
+    }
+    if (current()) { closingId.value = null; shiftDenied.value = false; shift.value = body.shift; shiftError.value = ""; }
   } catch (cause) {
+    if (current()) shiftDenied.value = cause instanceof SessionError && [401, 403, 419].includes(cause.status);
     if (current()) shiftError.value = cause instanceof SessionError && cause.status === 403 ? "這個帳號不能開班與日結，請使用收銀員或店長帳號。" : cause instanceof Error ? cause.message : "讀取班次失敗。";
   }
 }
-watch([ready, online], () => { if (!ready.value) { shift.value = undefined; shiftError.value = ""; shiftResult.value = null; } else void loadShift(); });
+watch([ready, online], () => { if (!ready.value) { shift.value = undefined; shiftError.value = ""; shiftResult.value = null; closingId.value = null; shiftDenied.value = false; } else void loadShift(); });
 watch(page, () => { if (page.value === "close") void loadShift(); });
+// 讀不到班次或日結結果未確認時，持續重試。
+const shiftTimer = setInterval(() => {
+  if (!shiftBusy.value && !shiftLoading && !shiftDenied.value && (closingId.value || (shift.value === undefined && shiftError.value))) void loadShift();
+}, 5000);
+onUnmounted(() => clearInterval(shiftTimer));
 watch(uploading, () => { if (!uploading.value && page.value === "close") void loadShift(); });
 async function checkout() {
   if (!user.value || busy.value || !ready.value || paymentMethod.value !== "cash") return;
   if (shiftBusy.value) { error.value = "正在開班或日結，完成後再收款。"; return; }
+  if (closingId.value) { error.value = shiftDenied.value ? "無法確認日結是否完成，請重新登入後再收款。" : "正在確認日結是否完成，確認後才能收款。"; return; }
   busy.value = true;
   error.value = "";
   notice.value = "";
@@ -416,7 +446,7 @@ onMounted(async () => {
       <button v-if="user.role === 'manager'" :aria-current="page === 'backup' ? 'page' : undefined" @click="page = 'backup'"><Archive :stroke-width="1.8" aria-hidden="true" :size="22"/>備份還原</button>
       <button :disabled="busy" @click="showHeld">掛單清單（{{ heldReady ? heldOrders.length : '—' }}）</button>
       <span class="role-badge">{{ roleLabels[user.role] }}</span>
-      <button :disabled="busy" aria-label="登出並鎖定" @click="logout"><LogOut :stroke-width="1.8" aria-hidden="true" :size="22"/>登出</button>
+      <button :disabled="busy || shiftBusy" aria-label="登出並鎖定" @click="logout"><LogOut :stroke-width="1.8" aria-hidden="true" :size="22"/>登出</button>
     </nav>
     <main class="content" :inert="mobile && billOpen">
       <header class="topbar">
@@ -438,6 +468,7 @@ onMounted(async () => {
       <p v-if="!heldReady && heldLoading" class="held-loading" role="status">正在讀取掛單…</p>
       <p v-else-if="!heldReady && heldLoadError" class="error" role="alert">{{ heldLoadError }} <button :disabled="busy" @click="loadHeld">重試讀取掛單</button></p>
       <p v-if="page === 'checkout' && shift === null" class="held-notice shift-notice" role="status">尚未開班，現在結帳不會計入日結。 <button @click="page = 'close'">去開班</button></p>
+      <p v-else-if="page === 'checkout' && shift === undefined && shiftError && !shiftDenied" class="held-notice shift-notice" role="status">無法確認班次，現在結帳可能不會計入日結；系統會持續重試。</p>
       <template v-if="page === 'checkout'">
         <div class="categories" aria-label="商品分類"><button v-for="item in categories" :key="item" :aria-pressed="category === item" @click="category = item">{{ item }} <span>{{ item === "全部" ? products.length : products.filter(p => p.category === item).length }}</span></button></div>
         <div class="catalog-scroll"><section class="products" aria-label="商品">
@@ -447,7 +478,7 @@ onMounted(async () => {
         </section>
         <UiState v-if="!filteredProducts.length" kind="empty" title="找不到商品" description="請換個關鍵字，或查看全部分類。" action="查看全部商品" @action="showAllProducts" /></div>
       </template>
-      <ShiftClose v-else-if="page === 'close'" v-model:result="shiftResult" :shift="shift" :error="shiftError" :online="online" :pending="uploadState.pending" :rejected="uploadState.rejected" :held="heldOrders.length" :uploading="uploading" :lock="lockShift" :save="saveShift" @refresh="loadShift" @upload="upload" @held="showHeld" @checkout="page = 'checkout'" />
+      <ShiftClose v-else-if="page === 'close'" v-model:result="shiftResult" :shift="shift" :error="shiftError" :online="online" :pending="uploadState.pending" :rejected="uploadState.rejected" :held="heldOrders.length" :uploading="uploading" :lock="lockShift" :save="saveShift" :uncertain="confirmClose" @refresh="loadShift" @upload="upload" @held="showHeld" @checkout="page = 'checkout'" />
       <section v-else-if="page === 'history'" class="panel">
         <h2>此裝置交易 · {{ ready && !receiptsFailed ? receipts.length : '—' }} 筆</h2>
         <div v-if="uploadState.pending || uploadState.rejected || uploadState.others" class="upload-status" role="status">

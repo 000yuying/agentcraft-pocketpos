@@ -1500,7 +1500,7 @@
       "post": {
         "operationId": "storeShiftTransaction",
         "summary": "新增本班現金交易",
-        "description": "最小現金淨額資料來源。開放班次內相同 request_key 與金額重送回原交易，內容不同回 409。班次鎖定後所有新增請求（含相同 key 重送）均回 409。",
+        "description": "最小現金淨額資料來源。開放班次內相同 request_key 與金額重送回原交易，內容不同回 409。班次鎖定後所有新增請求（含相同 key 重送）均回 409。`sale:` 與 `refund:` 開頭的 request_key 保留給交易與退款，回 422。",
         "security": [
           {
             "SessionCookie": []
@@ -1614,7 +1614,7 @@
       "put": {
         "operationId": "updateShiftTransaction",
         "summary": "修改本班現金交易金額",
-        "description": "只覆寫 cash_amount，不變更交易歸屬或 request_key；重複設定相同金額不新增交易。班次鎖定後回 409。",
+        "description": "只覆寫 cash_amount，不變更交易歸屬或 request_key；重複設定相同金額不新增交易。班次鎖定後，或該筆由交易、退款自動產生時回 409。",
         "security": [
           {
             "SessionCookie": []

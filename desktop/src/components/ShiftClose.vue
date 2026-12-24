@@ -14,6 +14,8 @@ const props = defineProps<{
   /** 送出期間切換頁面時本元件會卸載，emit 不再送達；結果改用函式直接交給主畫面。 */
   lock: (busy: boolean) => void;
   save: (shift: CurrentShift | null, result: ShiftResult | null) => void;
+  /** 日結已送出但沒收到結果，交給主畫面查證。 */
+  uncertain: (id: number) => void;
 }>();
 const emit = defineEmits<{ refresh: []; upload: []; held: []; checkout: [] }>();
 const result = defineModel<ShiftResult | null>("result", { required: true });
@@ -80,6 +82,7 @@ async function close() {
   const shift = props.shift;
   if (busy.value || !shift || total.value === null || blockers.value.length || needsReason.value) return;
   busy.value = true; props.lock(true); message.value = "";
+  let sent = false;
   try {
     const latest: CurrentShift | null = (await sessionRequest("/pos-shifts/current")).shift;
     if (latest?.id === shift.id && latest.expected_cash !== shift.expected_cash) {
@@ -87,14 +90,19 @@ async function close() {
       message.value = "本班金額剛更新，請重新核對差額後再確認。";
       return;
     }
+    sent = true;
     const closed: ShiftResult = await sessionRequest(`/pos-shifts/${shift.id}/close`, "POST", {
       counts: countedDenominations(counts.value),
       difference_reason: difference.value ? reason.value : null,
     });
     await sessionRequest(`/pos-shifts/${shift.id}/end`, "POST");
     props.save(null, closed);
-  } catch (cause) { message.value = failure(cause); }
-  finally { busy.value = false; props.lock(false); }
+  } catch (cause) {
+    message.value = failure(cause);
+    // 伺服器可能已完成日結，只是回應沒有送達。
+    const status = cause instanceof SessionError ? cause.status : 0;
+    if (sent && (!status || status >= 500)) props.uncertain(shift.id);
+  } finally { busy.value = false; props.lock(false); }
 }
 </script>
 <template>
