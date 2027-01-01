@@ -12,6 +12,7 @@ pub struct PosTransactionRow {
     pub paid: i64,
     pub change_amount: i64,
     pub lines: String,
+    pub sold_at: Timestamp,
     pub created_at: Timestamp,
     pub refund_amount: Option<i64>,
     pub refunded_at: Option<Timestamp>,

@@ -2287,7 +2287,7 @@
       "get": {
         "operationId": "listTransactions",
         "summary": "查詢交易紀錄",
-        "description": "收銀員只看得到自己的交易，店長看得到全部。依建立時間新到舊排序，每頁 50 筆。不認得或空白的查詢值一律忽略並使用預設值。",
+        "description": "收銀員只看得到自己的交易，店長與老闆看得到全部。依結帳時間新到舊排序，每頁 50 筆。不認得或空白的查詢值一律忽略並使用預設值。",
         "security": [
           {
             "SessionCookie": []
@@ -2354,7 +2354,7 @@
             }
           },
           "403": {
-            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "description": "沒有結帳權限，或收銀員存取他人交易。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2368,7 +2368,7 @@
       "post": {
         "operationId": "storeTransaction",
         "summary": "記錄一筆交易",
-        "description": "總額與找零由後端依明細計算。相同收銀員以相同 receipt_id 與內容重送回原紀錄；內容或收銀員不同回 409。建立時間為後端收件時間。商品名稱與單價採客戶端提供值（後端尚無商品主檔）。",
+        "description": "總額與找零由後端依明細計算。相同收銀員以相同 receipt_id 與內容重送回原紀錄；內容或收銀員不同回 409。`sold_at` 是收銀台結帳時間，`created_at` 是後端收件時間；重送時不比對時間。商品名稱與單價採客戶端提供值（後端尚無商品主檔）。",
         "security": [
           {
             "SessionCookie": []
@@ -2414,7 +2414,7 @@
             }
           },
           "403": {
-            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "description": "沒有結帳權限，或收銀員存取他人交易。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2501,7 +2501,7 @@
             }
           },
           "403": {
-            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "description": "沒有結帳權限，或收銀員存取他人交易。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2582,7 +2582,7 @@
             }
           },
           "403": {
-            "description": "角色不是 cashier／manager，或收銀員存取他人交易。",
+            "description": "沒有結帳權限，或收銀員存取他人交易。",
             "content": {
               "application/json": {
                 "schema": {
@@ -4461,6 +4461,14 @@
               "$ref": "#/components/schemas/PosLine"
             },
             "description": "商品 id 不可重複。"
+          },
+          "sold_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "收銀台結帳時間，供斷線補傳；省略時採收件時間，晚於收件時間時以收件時間為準。"
           }
         }
       },
@@ -4531,6 +4539,7 @@
           "change",
           "lines",
           "cashier",
+          "sold_at",
           "created_at",
           "refund"
         ],
@@ -4592,9 +4601,15 @@
               }
             }
           },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "結帳時間；沒有紀錄的舊交易以收件時間代替。"
+          },
           "created_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "後端收件時間。"
           },
           "refund": {
             "anyOf": [

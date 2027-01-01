@@ -556,3 +556,12 @@ button:disabled { transform:none; filter:none; border-color:var(--ac-border); }
   .closing-workspace .rail { overflow-x:auto; }
   .closing-workspace .rail button { flex:0 0 auto; min-width:60px; }
 }
+
+/* 交易上傳狀態 */
+.local-badge[data-tone] { border-color:currentColor; }
+.local-badge[data-tone=uploaded] { background:var(--ac-success-bg); color:var(--ac-success); }
+.local-badge[data-tone=pending] { background:var(--ac-warning-bg); color:var(--ac-warning); }
+.local-badge[data-tone=rejected] { background:var(--ac-danger-bg); color:var(--ac-danger); }
+.upload-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:12px 0; padding:12px 16px; border-radius:12px; background:var(--ac-warning-bg); color:var(--ac-warning); }
+.upload-status p { margin:0; flex:1 1 260px; line-height:1.7; }
+.upload-status button { min-height:44px; border:1px solid currentColor; border-radius:8px; background:transparent; color:inherit; padding:8px 16px; }

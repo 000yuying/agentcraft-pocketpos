@@ -2,6 +2,7 @@
 
 ## 尚未發布
 
+- POS-S054：結帳後自動上傳交易；斷線時標示待上傳，恢復連線後由原收銀員補傳，重送不會重複記帳。
 - POS-S006：根目錄環境檔統一 APP_PORT／API_PORT，連動 Vite 代理、Tauri devUrl、登入導向、CORS、APP_URL 與瀏覽器測試網址。
 
 - POS-S005：收銀台 20 項商品的扁平 SVG 插圖改為 Unsplash 實拍照片（本地 WebP），授權見 docs/photo-credits.md。

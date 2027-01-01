@@ -1,7 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia};
 
-use crate::http::middleware::{HandleInertiaRequests, check_pin_session, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, check_expected_user, check_pin_session, example_middleware};
 use crate::models::ActiveUsers;
 use crate::routes;
 
@@ -35,7 +35,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware)
-                    .append(check_pin_session);
+                    .append(check_pin_session)
+                    .append(check_expected_user);
             });
         })
         .with_errors(|errors, _| {

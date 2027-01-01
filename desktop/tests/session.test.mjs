@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessionRequest } from "../src/session.ts";
+import { expectUser, sessionRequest } from "../src/session.ts";
 
 test("登入傳送同源 Cookie 及每次讀取的新 CSRF，不保存密碼", async () => {
   const oldFetch = globalThis.fetch;
@@ -31,3 +31,18 @@ for (const [status, message] of [[401, /重新登入/], [419, /已過期/], [422
     finally { globalThis.fetch = oldFetch; delete globalThis.document; }
   });
 }
+
+test("登入後的請求附上畫面上的使用者，登入與登出除外", async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.document = { cookie: "" };
+  const sent = [];
+  globalThis.fetch = async (path, options) => { sent.push(options.headers["X-Pos-User"]); return { ok: true, json: async () => ({}) }; };
+  try {
+    expectUser(7);
+    await sessionRequest("/pos-transactions", "POST", {});
+    await sessionRequest("/pos-session", "DELETE");
+    expectUser(null);
+    await sessionRequest("/pos-transactions");
+    assert.deepEqual(sent, ["7", undefined, undefined]);
+  } finally { expectUser(null); globalThis.fetch = oldFetch; delete globalThis.document; }
+});

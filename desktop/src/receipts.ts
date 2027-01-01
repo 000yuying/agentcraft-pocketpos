@@ -1,10 +1,13 @@
 import { receiptsToAdd } from "./backups";
 import { validateReceipt, type Receipt } from "./checkout";
+import type { Upload } from "./uploads";
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("pocketpos-local-checkout", 1);
-    request.onupgradeneeded = () =>
-      request.result.createObjectStore("receipts", { keyPath: "id" });
+    const request = indexedDB.open("pocketpos-local-checkout", 2);
+    request.onupgradeneeded = (event) => {
+      if (event.oldVersion < 1) request.result.createObjectStore("receipts", { keyPath: "id" });
+      if (event.oldVersion < 2) request.result.createObjectStore("uploads", { keyPath: "receiptId" });
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(new Error("無法開啟本機交易資料庫。"));
     request.onblocked = () =>
@@ -28,13 +31,15 @@ export async function readReceipts(): Promise<Receipt[]> {
     db.close();
   }
 }
-export async function saveReceipt(receipt: Receipt): Promise<void> {
+/** 交易與待上傳標記一起寫入，不會只存到其中一個。 */
+export async function saveReceipt(receipt: Receipt, upload?: Upload): Promise<void> {
   const valid = validateReceipt(receipt);
   const db = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction("receipts", "readwrite");
+      const tx = db.transaction(["receipts", "uploads"], "readwrite");
       tx.objectStore("receipts").add(valid);
+      if (upload) tx.objectStore("uploads").add(upload);
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(new Error("交易未儲存，請保留購物車並重試。"));
       tx.onerror = () => reject(new Error("交易未儲存，請保留購物車並重試。"));
@@ -42,6 +47,29 @@ export async function saveReceipt(receipt: Receipt): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+export async function readUploads(): Promise<Upload[]> {
+  const db = await openDatabase();
+  try {
+    return await new Promise<Upload[]>((resolve, reject) => {
+      const tx = db.transaction("uploads", "readonly");
+      const request = tx.objectStore("uploads").getAll();
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = tx.onerror = () => reject(new Error("讀取上傳狀態失敗。"));
+    });
+  } finally { db.close(); }
+}
+export async function saveUpload(upload: Upload): Promise<void> {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("uploads", "readwrite");
+      tx.objectStore("uploads").put(upload);
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(new Error("上傳狀態未儲存。"));
+    });
+  } finally { db.close(); }
 }
 
 export async function restoreReceipts(receipts: Receipt[]): Promise<number> {
