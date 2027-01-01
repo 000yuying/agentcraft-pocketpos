@@ -337,6 +337,71 @@ async fn owner_can_sell_and_see_every_sale(app: Application) -> laravel::Result<
 }
 
 #[laravel::test]
+async fn sales_are_counted_in_the_open_shift_once(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let other = user("other", "cashier").await?;
+    let manager = user("manager", "manager").await?;
+    let current = async |user: &User| {
+        let response = app.get("/pos-shifts/current").acting_as(user).await;
+        response.assert_ok();
+        response.json()["shift"].clone()
+    };
+    assert_eq!(current(&cashier).await, Value::Null);
+    let opened = app
+        .post("/pos-shifts")
+        .acting_as(&cashier)
+        .json(json!({"request_key": "s-1", "opening_cash": 1000}))
+        .await;
+    let shift = opened.json()["id"].as_i64().unwrap();
+    let send = async |user: &User, receipt: &str, method: &str, paid: i64, shift: Value| {
+        let mut body = sale(receipt, method, paid);
+        body["shift_id"] = shift;
+        app.post("/pos-transactions").acting_as(user).json(body).await
+    };
+    let first = send(&cashier, "a", "cash", 200, json!(shift)).await;
+    first.assert_ok();
+    assert_eq!(first.json()["shift_id"], shift);
+    send(&cashier, "a", "cash", 200, json!(shift)).await.assert_ok();
+    send(&cashier, "b", "card", 150, json!(shift)).await.assert_ok();
+    send(&cashier, "no-shift", "cash", 200, Value::Null).await.assert_ok();
+    // 內容相同但班次不同，視為衝突。
+    send(&cashier, "a", "cash", 200, Value::Null).await.assert_status(409);
+    // 不可記到別人的班次，店長也不行；整筆都不寫入。
+    send(&other, "c", "cash", 200, json!(shift)).await.assert_status(403);
+    send(&manager, "c", "cash", 200, json!(shift)).await.assert_status(403);
+    send(&cashier, "c", "cash", 200, json!(9999)).await.assert_status(404);
+    app.assert_database_count("pos_transactions", 3).await;
+
+    let summary = current(&cashier).await;
+    assert_required("CurrentShift", &summary);
+    assert_eq!(summary["sales"]["cash"], json!({"count": 1, "total": 150}));
+    assert_eq!(summary["sales"]["card"], json!({"count": 1, "total": 150}));
+    assert_eq!(summary["cash_net"], 150);
+    assert_eq!(summary["expected_cash"], 1150);
+    assert_eq!(current(&manager).await, Value::Null);
+
+    let close = app
+        .post(format!("/pos-shifts/{shift}/close"))
+        .acting_as(&cashier)
+        .json(json!({"counts": [{"denomination": 50, "quantity": 23}]}))
+        .await;
+    close.assert_ok();
+    assert_eq!(close.json()["reconciliation"]["difference"], 0);
+    assert_eq!(current(&cashier).await, Value::Null);
+    // 日結後不收新交易，但已入帳的重送仍成功。
+    send(&cashier, "late", "cash", 200, json!(shift))
+        .await
+        .assert_status(409);
+    send(&cashier, "late-card", "card", 150, json!(shift))
+        .await
+        .assert_status(409);
+    send(&cashier, "a", "cash", 200, json!(shift)).await.assert_ok();
+    app.assert_database_count("pos_transactions", 3).await;
+    app.assert_database_count("shift_transactions", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn sales_from_a_tab_showing_another_user_are_refused(app: Application) -> laravel::Result<()> {
     let alice = user("alice@test", "cashier").await?;
     let bob = user("bob@test", "cashier").await?;
@@ -359,5 +424,39 @@ async fn sales_from_a_tab_showing_another_user_are_refused(app: Application) -> 
         .header("x-pos-user", bob.id.to_string())
         .await
         .assert_status(401);
+    Ok(())
+}
+
+#[laravel::test]
+async fn cash_recorded_by_sales_cannot_be_edited(app: Application) -> laravel::Result<()> {
+    let cashier = user("cashier", "cashier").await?;
+    let opened = app
+        .post("/pos-shifts")
+        .acting_as(&cashier)
+        .json(json!({"request_key": "s-1", "opening_cash": 1000}))
+        .await;
+    let shift = opened.json()["id"].as_i64().unwrap();
+    let mut body = sale("a", "cash", 200);
+    body["shift_id"] = json!(shift);
+    record(&app, &cashier, body).await;
+    let row = laravel::db::query!("SELECT id FROM shift_transactions WHERE shift_id = {shift}")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    // 收銀員不能把交易的現金改少，也不能預先佔用交易與退款的編號。
+    app.put(format!("/pos-shifts/{shift}/transactions/{row}"))
+        .acting_as(&cashier)
+        .json(json!({"cash_amount": 0}))
+        .await
+        .assert_status(409);
+    for key in ["sale:b", "refund:a"] {
+        app.post(format!("/pos-shifts/{shift}/transactions"))
+            .acting_as(&cashier)
+            .json(json!({"request_key": key, "cash_amount": -150}))
+            .await
+            .assert_status(422);
+    }
+    let summary = app.get("/pos-shifts/current").acting_as(&cashier).await;
+    assert_eq!(summary.json()["shift"]["expected_cash"], 1150);
     Ok(())
 }

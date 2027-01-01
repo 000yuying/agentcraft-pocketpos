@@ -1,4 +1,4 @@
-// 前置：啟動前端；測試登入以攔截提供，不代表後端整合驗證。
+// 前置：啟動前端；登入與班次資料以攔截提供，只驗證清點畫面。真實後端流程見 shift-flow.mjs。
 import assert from 'node:assert/strict';
 import { localConfig } from '../../scripts/local-config.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -9,16 +9,20 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    let shiftRequests = 0;
-    await page.route('**/pos-shifts**', route => { shiftRequests++; return route.abort(); });
-    await page.route('**/pos-session', route => route.fulfill({json:{user:{id:1,name:'測試收銀員',role:'cashier'}}}));
+    let writes = 0;
+    const none = {count:0,total:0};
+    const shift = {id:1,opening_cash:3000,opened_at:'2026-12-25T00:00:00Z',sales:{cash:none,card:none,mobile:none},cash_net:0,expected_cash:3000};
+    await page.route('**/pos-shifts/**', route => { if (route.request().method() !== 'GET') { writes++; return route.abort(); } return route.fulfill({json:{shift}}); });
+    await page.route('**/pos-session', route => route.fulfill({json:{user:{id:1,name:'測試收銀員',email:'cashier@example.test',role:'cashier'}}}));
     await page.route('**/api/demo', route => route.fulfill({status:404,body:''}));
     await page.goto(localConfig().appOrigin);
     if(theme === 'dark') await page.getByRole('button',{name:'切換深色模式'}).click();
     await page.getByRole('button',{name:'日結',exact:true}).click();
     const region = page.getByRole('region',{name:'交班日結'});
-    await region.getByText('尚未連接本班資料：',{exact:false}).waitFor();
-    assert.equal(await region.getByRole('button',{name:'確認日結（尚未開放）'}).isDisabled(),true);
+    // 尚未清點時有差額，須先選原因才能確認。
+    const blocked = region.getByRole('button',{name:'請先選擇差額原因'});
+    await blocked.waitFor();
+    assert.equal(await blocked.isDisabled(),true);
     // 零數量停用減號及非零啟用減號都須與輸入框、加號同高同上緣。
     async function checkAlignment() {
       for (const row of await region.locator('.denom-row').all()) {
@@ -51,8 +55,12 @@ try {
       assert.ok(box && box.width>=44 && box.height>=44);
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
-    await region.getByRole('button',{name:'確認日結（尚未開放）'}).scrollIntoViewIfNeeded();
-    assert.equal(shiftRequests,0);
+    await region.getByText('帳實相符').waitFor();
+    const confirm = region.getByRole('button',{name:'確認日結'});
+    assert.equal(await confirm.isDisabled(),false);
+    await page.getByRole('button',{name:'1000 元減一',exact:true}).waitFor();
+    await confirm.scrollIntoViewIfNeeded();
+    assert.equal(writes,0);
     assert.deepEqual(errors,[]);
     await page.screenshot({path:`/tmp/POS-S019-${width}-${theme}.png`,fullPage:true});
     await page.getByRole('button',{name:'收銀',exact:true}).click();

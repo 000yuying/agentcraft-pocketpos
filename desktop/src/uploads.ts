@@ -7,28 +7,32 @@ export type Upload = {
   /** 結帳者的登入帳號。後端以登入者認定收銀員，只能由同一個帳號補傳。 */
   account: string;
   cashier: string;
+  /** 結帳當時的班次；未開班則沒有。 */
+  shiftId?: number;
   state: "pending" | "uploaded" | "rejected";
   reason?: string;
 };
 export type UploadStop = "connection" | "login" | null;
 
-export function newUpload(receipt: Receipt, user: { email: string; name: string }): Upload {
-  return { receiptId: receipt.id, account: user.email, cashier: user.name, state: "pending" };
+export function newUpload(receipt: Receipt, user: { email: string; name: string }, shiftId?: number): Upload {
+  return { receiptId: receipt.id, account: user.email, cashier: user.name, state: "pending", ...(shiftId ? { shiftId } : {}) };
 }
 
-export function uploadBody(receipt: Receipt) {
+export function uploadBody(receipt: Receipt, shiftId?: number) {
   return {
     receipt_id: receipt.id,
     payment_method: "cash",
     paid: receipt.paid,
     lines: receipt.lines.map(({ id, name, price, quantity }) => ({ id, name, price, quantity })),
     sold_at: receipt.createdAt,
+    ...(shiftId ? { shift_id: shiftId } : {}),
   };
 }
 
 const rejections: Record<number, string> = {
-  403: "這個帳號沒有結帳權限",
-  409: "伺服器已有相同編號、內容不同的交易",
+  403: "這個帳號沒有結帳權限，或班次不屬於這個帳號",
+  404: "找不到這筆交易的班次",
+  409: "班次已日結，或伺服器已有相同編號、內容不同的交易",
   422: "伺服器不接受這筆交易的內容",
 };
 
@@ -57,7 +61,7 @@ export async function uploadPending(options: {
   for (const { upload, receipt } of queue) {
     if (!active()) return null;
     try {
-      await send(uploadBody(receipt));
+      await send(uploadBody(receipt, upload.shiftId));
     } catch (cause) {
       const status = cause instanceof SessionError ? cause.status : 0;
       if (status === 401 || status === 419) return "login";

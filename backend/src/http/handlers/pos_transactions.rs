@@ -17,6 +17,8 @@ pub struct StoreTransaction {
     lines: Vec<Line>,
     /// 收銀台結帳時間；斷線補傳時使用，未提供則採收件時間。
     sold_at: Option<Timestamp>,
+    /// 結帳當時的班次；未開班則省略，不計入任何日結。
+    shift_id: Option<i64>,
 }
 
 #[laravel::input]
@@ -78,6 +80,7 @@ pub async fn store(
             input.paid,
             lines,
             input.sold_at,
+            input.shift_id,
         )
         .await?,
     ))

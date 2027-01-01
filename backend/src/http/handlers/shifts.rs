@@ -24,6 +24,10 @@ pub async fn store(
     ))
 }
 
+pub async fn current(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<serde_json::Value>> {
+    Ok(Json(serde_json::json!({ "shift": shifts::current(&user).await? })))
+}
+
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<i64>) -> laravel::Result<Json<Shift>> {
     Ok(Json(shifts::show(&user, id).await?))
 }

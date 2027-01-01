@@ -44,8 +44,8 @@ try {
     assert.equal(await page.locator(".cart li").count(), 1);
     await page.getByLabel("現金實收").fill("100");
     await page.getByRole("button", { name: /^收款/ }).click();
-    await page.getByRole("status").waitFor();
-    assert.match(await page.getByRole("status").textContent(), /65/);
+    await page.getByRole("status").filter({ hasText: "交易已儲存在此裝置" }).waitFor();
+    assert.match(await page.getByRole("status").filter({ hasText: "交易已儲存在此裝置" }).textContent(), /65/);
     assert.equal(await page.locator(".cart li").count(), 0);
     await showHistory(page);
     assert.equal(await page.locator(".receipt").count(), 1);
@@ -60,7 +60,7 @@ try {
     await openMobileBill(page);
     await page.getByLabel("現金實收").fill("100");
     await page.getByRole("button", { name: /^收款/ }).click();
-    await page.getByRole("status").waitFor();
+    await page.getByRole("status").filter({ hasText: "交易已儲存在此裝置" }).waitFor();
     await showHistory(page);
     assert.equal(await page.locator(".receipt").count(), 2);
     await context.setOffline(false);
