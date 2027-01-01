@@ -22,7 +22,7 @@ async function sell(page, product) {
   await page.getByRole('button', { name: /^收款/ }).click();
   await page.getByRole('status').filter({ hasText: '交易已儲存在此裝置' }).waitFor();
 }
-const badges = async page => { await nav(page, '交易紀錄'); await page.locator('.receipt').first().waitFor(); return page.locator('.receipt .local-badge').allTextContents(); };
+const badges = async page => { await nav(page, '交易紀錄'); await page.getByRole('button', { name: /^此裝置/ }).click(); await page.locator('.receipt').first().waitFor(); return page.locator('.receipt .local-badge').allTextContents(); };
 const settled = (page, text, count) => page.waitForFunction(([t, n]) => [...document.querySelectorAll('.receipt .local-badge')].filter(el => el.textContent === t).length === n, [text, count]);
 try {
   for (const [viewport, theme] of [[{ width: 1440, height: 1000 }, 'light'], [{ width: 390, height: 844 }, 'dark']]) {

@@ -6,6 +6,7 @@ export type CurrentShift = {
   opening_cash: number;
   opened_at: string;
   sales: { cash: Total; card: Total; mobile: Total };
+  cash_refunds: number;
   cash_net: number;
   expected_cash: number;
 };

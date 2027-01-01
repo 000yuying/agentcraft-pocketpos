@@ -2591,7 +2591,7 @@
       "post": {
         "operationId": "refundTransaction",
         "summary": "全額退款",
-        "description": "需另行驗證店長帳號密碼，不切換目前登入者；收銀員只能對自己的交易申請。只記錄退款，不串接金流（刷卡由刷卡機退刷）、不作廢發票、尚未計入日結。原交易內容不修改。每 IP、pos-refund bucket 每分鐘最多五次請求。同一位店長重送回原紀錄。",
+        "description": "需另行驗證店長帳號密碼，不切換目前登入者；收銀員只能對自己的交易申請。只記錄退款，不串接金流（刷卡由刷卡機退刷）、不作廢發票。現金退款從申請人目前班次的應有現金扣除；沒有開班則不計入日結。原交易內容不修改。每 IP、pos-refund bucket 每分鐘最多五次請求。同一位店長重送回原紀錄。",
         "security": [
           {
             "SessionCookie": []
@@ -2666,7 +2666,7 @@
             }
           },
           "409": {
-            "description": "已由另一位店長核准退款。",
+            "description": "這筆交易已由另一位店長或另一次操作退款。",
             "content": {
               "application/json": {
                 "schema": {
@@ -4561,6 +4561,14 @@
             "type": "string",
             "minLength": 1,
             "writeOnly": true
+          },
+          "request_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255,
+            "description": "每次退款操作的識別。回應遺失後以相同值重送會回原紀錄；已退款但值不同則回 409。"
           }
         }
       },
@@ -4569,7 +4577,8 @@
         "required": [
           "amount",
           "approved_by",
-          "refunded_at"
+          "refunded_at",
+          "shift_id"
         ],
         "properties": {
           "amount": {
@@ -4597,6 +4606,14 @@
           "refunded_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "shift_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "退款當下申請人的班次；未開班則為 null，不計入日結。"
           }
         }
       },
@@ -5110,6 +5127,7 @@
           "opening_cash",
           "opened_at",
           "sales",
+          "cash_refunds",
           "cash_net",
           "expected_cash"
         ],
@@ -5187,6 +5205,11 @@
                 }
               }
             }
+          },
+          "cash_refunds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "本班退還的現金，已從現金異動淨額扣除。"
           },
           "cash_net": {
             "type": "integer",

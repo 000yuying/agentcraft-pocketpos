@@ -40,7 +40,7 @@ const summary = computed(() => {
     { label: "行動支付", value: mobile.total, note: `${mobile.count} 筆 · 收單機構對帳` },
   ];
 });
-const otherCash = computed(() => (props.shift ? props.shift.cash_net - props.shift.sales.cash.total : 0));
+const otherCash = computed(() => (props.shift ? props.shift.cash_net - props.shift.sales.cash.total + props.shift.cash_refunds : 0));
 
 function step(index: number, delta: number) {
   const next = Number(counts.value[index]) + delta;
@@ -159,6 +159,7 @@ async function close() {
           <dl>
             <dt>開班零用金</dt><dd>{{ money(shift.opening_cash) }}</dd>
             <dt>加：現金收入</dt><dd>{{ money(shift.sales.cash.total) }}</dd>
+            <dt>減：現金退款</dt><dd>{{ money(shift.cash_refunds) }}</dd>
             <template v-if="otherCash"><dt>其他現金異動</dt><dd>{{ signed(otherCash) }}</dd></template>
             <dt class="is-total">應有現金</dt><dd class="is-total">{{ money(shift.expected_cash) }}</dd>
             <dt class="is-total">實點現金</dt><dd class="is-total" aria-live="polite">{{ total === null ? '輸入有誤' : money(total) }}</dd>

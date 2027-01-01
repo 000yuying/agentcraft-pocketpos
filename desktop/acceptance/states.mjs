@@ -29,7 +29,7 @@ try {
     await page.goto(localConfig().appOrigin);
     // 先等初次登入載入結束，再驗證清單的獨立載入。
     await page.getByRole('button', {name:'掛單清單（0）'}).waitFor();
-    await page.getByRole('button', {name:'交易紀錄',exact:true}).click();
+    await page.getByRole('button', {name:'交易紀錄',exact:true}).click(); await page.getByRole('button',{name:/^此裝置/}).click();
     await page.getByRole('heading', {name:'尚無交易',exact:true}).waitFor();
     await page.getByRole('button',{name:'掛單清單（0）'}).click();
     await page.getByRole('dialog').getByRole('heading',{name:'尚無掛單',exact:true}).waitFor();
@@ -56,7 +56,7 @@ try {
     await page.getByRole('button',{name:'關閉對話框'}).click();
     // 重新載入後初次讀取，交易載入期間不顯示空狀態。
     await page.reload();
-    await page.getByRole('button',{name:'交易紀錄',exact:true}).click();
+    await page.getByRole('button',{name:'交易紀錄',exact:true}).click(); await page.getByRole('button',{name:/^此裝置/}).click();
     await page.getByRole('status',{name:'正在讀取此裝置交易…',exact:true}).waitFor();
     assert.equal(await page.getByRole('heading',{name:'尚無交易',exact:true}).count(),0);
     await page.screenshot({path:`${output}/${width}-${theme}-loading.png`});
